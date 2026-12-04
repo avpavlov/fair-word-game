@@ -16,6 +16,9 @@ import (
 
 	"github.com/avpavlov/fair-word-game/internal/api"
 	"github.com/avpavlov/fair-word-game/internal/config"
+	fwgdb "github.com/avpavlov/fair-word-game/internal/db"
+	"github.com/avpavlov/fair-word-game/internal/keystore"
+	"github.com/avpavlov/fair-word-game/internal/users"
 )
 
 func main() {
@@ -42,6 +45,19 @@ func run(log *slog.Logger) error {
 	}
 	defer db.Close()
 
+	// Database initialization: schema, then the single gamemaster.
+	if err := fwgdb.Migrate(ctx, db); err != nil {
+		return err
+	}
+	ks, err := keystore.New(cfg.MasterKey)
+	if err != nil {
+		return err
+	}
+	userStore := users.NewStore(db, ks)
+	if err := userStore.EnsureGamemaster(ctx, cfg.GamemasterAPIKey); err != nil {
+		return err
+	}
+
 	eth, err := ethclient.DialContext(ctx, cfg.BesuEndpoint)
 	if err != nil {
 		return err
@@ -50,7 +66,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(db, eth, log).Routes(),
+		Handler:           api.NewServer(db, eth, userStore, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

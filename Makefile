@@ -6,7 +6,7 @@ export MSYS_NO_PATHCONV := 1
 FORGE := docker run --rm --user 0 -e HOME=/root -v "$(ROOT):/work" -w /work \
 	-v fwg-svm:/root/.svm --entrypoint forge ghcr.io/foundry-rs/foundry:stable
 
-.PHONY: build test contracts up down logs
+.PHONY: build test contracts up down wipe-besu wipe-all logs
 
 build:
 	go build -o bin/fair-word-game .
@@ -24,6 +24,13 @@ up:
 
 down:
 	docker compose down
+
+wipe-besu:
+	docker compose down
+	docker volume rm --force fair-word-game_besu-data
+
+wipe-all:
+	docker compose down -v
 
 logs:
 	docker compose logs -f api

@@ -75,8 +75,9 @@ The API hides the blockchain: users never handle keys or transactions.
 | `POST /medals/{tokenId}/burn` | holder's | Burn a medal you hold |
 
 - **Users identify themselves with an API key** (`X-Api-Key` header); the service
-  stores only its hash. Players get theirs once, at registration. Gamemasters can't
-  register: the operator sets them up with the service and hands out their keys.
+  stores only its hash. Players get theirs once, at registration. There is a single
+  gamemaster, created when the service starts; its key comes from the operator's
+  `GAMEMASTER_API_KEY` setting.
   OAuth 2.0 / OpenID Connect can replace API keys later.
 - **Writes are synchronous:** a request that changes the chain is answered once its
   transaction is mined, with the real outcome: success, or the contract's reason for
@@ -105,7 +106,7 @@ transaction itself, sending it with `eth_sendRawTransaction`.
 | Account            | Signs |
 |--------------------|---|
 | Deployer           | Deploying the contracts (once per deployment); no special rights afterwards |
-| One per gamemaster | Starting rounds and revealing their solutions |
+| Gamemaster         | Starting rounds and revealing their solutions |
 | One per player     | Committing and revealing guesses; transferring and burning their medals |
 | Any                | `finalize`, which anyone may call |
 
@@ -122,12 +123,30 @@ are submodules).
 ```
 make test   # Go tests and the contract tests (forge test)
 make up     # Besu, Postgres and the service; API on http://localhost:8080
-make down   # stop and wipe the chain and the database
+make down        # stop; the chain and the database are kept
+make wipe-besu   # stop and delete the chain only, as if the chain was reset
+make wipe-all    # stop and delete the chain and the database
 ```
 
 `GET /health` checks that the service can reach Postgres and the chain.
 
+Register a player (the API key in the answer is shown only once):
+
+```
+curl -X POST localhost:8080/users -d '{"username":"alice"}'
+```
+
+Settings (environment variables; `docker-compose.yml` has development values):
+
+| Variable | Meaning |
+|---|---|
+| `DATABASE_URL` | Postgres connection string |
+| `BESU_ENDPOINT` | Besu JSON-RPC endpoint |
+| `MASTER_KEY` | 32 bytes as hex; encrypts every private key in the database |
+| `GAMEMASTER_API_KEY` | the gamemaster's API key, at least 32 characters |
+| `HTTP_ADDR` | where the API listens, default `:8080` |
+
 ## Status
 
-Work in progress: the local stack and the contract tests are in place. The API
-endpoints come next.
+Work in progress: the local stack, the contract tests and player registration
+work. Rounds and guesses come next.

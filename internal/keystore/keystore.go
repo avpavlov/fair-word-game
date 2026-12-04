@@ -1,0 +1,66 @@
+// Package keystore generates Ethereum accounts and encrypts their private keys
+// before they are stored in the database.
+//
+// It uses AES-256-GCM with one master key from the environment, so the database
+// only ever holds ciphertext. In production the master key would come from a
+// secrets manager, or signing would move to a KMS/HSM.
+package keystore
+
+import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdsa"
+	"crypto/rand"
+	"fmt"
+
+	ethcommon "github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
+)
+
+type Keystore struct {
+	aead cipher.AEAD
+}
+
+// New creates a keystore from a 32-byte master key.
+func New(masterKey []byte) (*Keystore, error) {
+	if len(masterKey) != 32 {
+		return nil, fmt.Errorf("master key must be 32 bytes, got %d", len(masterKey))
+	}
+	block, err := aes.NewCipher(masterKey)
+	if err != nil {
+		return nil, err
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, err
+	}
+	return &Keystore{aead: aead}, nil
+}
+
+// seal encrypts plaintext. The result is nonce || ciphertext.
+//
+// label is authenticated but not encrypted: decrypting needs the same label.
+// We pass what the secret belongs to (the account address), so a ciphertext
+// copied onto another database row fails to decrypt instead of silently working.
+func (k *Keystore) seal(plaintext []byte, label string) []byte {
+	nonce := make([]byte, k.aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		panic(err) // crypto/rand never fails on supported platforms
+	}
+	return k.aead.Seal(nonce, nonce, plaintext, []byte(label))
+}
+
+// NewAccount generates a new Ethereum account: a random private key, and the
+// address derived from it.
+func NewAccount() (*ecdsa.PrivateKey, ethcommon.Address, error) {
+	key, err := crypto.GenerateKey()
+	if err != nil {
+		return nil, ethcommon.Address{}, err
+	}
+	return key, crypto.PubkeyToAddress(key.PublicKey), nil
+}
+
+// SealKey encrypts a private key, bound to its address.
+func (k *Keystore) SealKey(key *ecdsa.PrivateKey) []byte {
+	return k.seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
+}
