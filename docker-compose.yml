@@ -1,5 +1,11 @@
-#   make up     # start; API on http://localhost:8080, JSON-RPC on http://localhost:8545
-#   make down   # stop and wipe chain and database
+#   make up          # start; API on http://localhost:8080, JSON-RPC on http://localhost:8545
+#   make down        # stop; the chain and the database are kept
+#   make wipe-besu   # stop and delete the chain only, as if the chain was reset
+#   make wipe-all    # stop and delete the chain and the database
+
+# Fixed project name, so volume names don't depend on the folder name.
+name: fair-word-game
+
 services:
   besu:
     image: hyperledger/besu:26.11.0
@@ -11,10 +17,12 @@ services:
         target: /config/genesis.json
       - source: validator_key
         target: /config/validator.key
+    volumes:
+      - besu-data:/var/lib/besu
     command:
       - --genesis-file=/config/genesis.json
       - --node-private-key-file=/config/validator.key
-      - --data-path=/tmp/besu
+      - --data-path=/var/lib/besu
       - --min-gas-price=0
       - --target-gas-limit=30000000
       - --rpc-http-enabled
@@ -36,14 +44,14 @@ services:
       timeout: 5s
       retries: 20
 
-  # No volume: like the chain, the database is wiped by `make down`, so the two
-  # always stay consistent.
   postgres:
     image: postgres:18
     environment:
       POSTGRES_USER: fwg
       POSTGRES_PASSWORD: fwg
       POSTGRES_DB: fair_word_game
+    volumes:
+      - postgres-data:/var/lib/postgresql
     ports:
       - 127.0.0.1:5432:5432
     healthcheck:
@@ -59,6 +67,9 @@ services:
     environment:
       DATABASE_URL: postgres://fwg:fwg@postgres:5432/fair_word_game?sslmode=disable
       BESU_ENDPOINT: http://besu:8545
+      # Development values only. In a real deployment these come from a secrets manager.
+      MASTER_KEY: "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      GAMEMASTER_API_KEY: dev-gamemaster-key-0123456789abcdef
     depends_on:
       besu:
         condition: service_healthy
@@ -66,9 +77,16 @@ services:
         condition: service_healthy
     restart: on-failure
 
+# The chain and the database live in volumes so they survive `make down`.
+# `make wipe-besu` deletes only the chain: the service must then cope with a
+# database that refers to contracts which no longer exist.
+volumes:
+  besu-data:
+  postgres-data:
+
 configs:
   # Validator node key; its address (0x950bffd0f9ed35b37879c186ae770d2c94f08147)
-  # is encoded in genesis extraData â€” it is not recommended to change these.
+  # is encoded in genesis extraData - it is not recommended to change these.
   # If you change the validator key, you must regenerate extraData and fork or wipe your chain.
   validator_key:
     content: "0x77fe91741236e10635bf78fbf2a24433967381034e964578934d8f6f7e8ac658"

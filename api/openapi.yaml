@@ -5,8 +5,9 @@ info:
   description: |
     A word-guessing game that (almost) nobody can rig. See the README for the rules.
 
-    Players register with `POST /users` and get an API key. Gamemasters are set up by the
-    operator. Send the key in the `X-Api-Key` header.
+    Players register with `POST /users` and get an API key. The single gamemaster is created
+    when the service starts; its key is set by the operator. Send the key in the `X-Api-Key`
+    header.
 
     Writes are synchronous: the answer comes once the transaction is mined.
 
