@@ -1,0 +1,365 @@
+openapi: 3.0.3
+info:
+  title: Fair Word Game API
+  version: 0.4.0
+  description: |
+    A word-guessing game that (almost) nobody can rig. See the README for the rules.
+
+    Players register with `POST /users` and get an API key. Gamemasters are set up by the
+    operator. Send the key in the `X-Api-Key` header.
+
+    Writes are synchronous: the answer comes once the transaction is mined.
+
+paths:
+  /users:
+    post:
+      summary: Register as a player
+      description: Creates an Ethereum account and an API key. The key is shown only once.
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewUser"
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Registration"
+        "400":
+          $ref: "#/components/responses/Error"
+        "409":
+          description: Username is taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /rounds:
+    get:
+      summary: List the rounds open for guesses
+      operationId: listOpenRounds
+      responses:
+        "200":
+          description: Open rounds, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Round"
+    post:
+      summary: Start a round
+      description: Only the solution's hash goes on chain.
+      operationId: startRound
+      parameters:
+        - $ref: "#/components/parameters/ApiKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewRound"
+      responses:
+        "201":
+          description: Started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Round"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a gamemaster
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          $ref: "#/components/responses/NotMined"
+
+  /rounds/{roundId}:
+    parameters:
+      - $ref: "#/components/parameters/RoundId"
+    get:
+      summary: Get a round
+      operationId: getRound
+      responses:
+        "200":
+          description: The round
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Round"
+        "404":
+          $ref: "#/components/responses/Error"
+
+  /rounds/{roundId}/guesses:
+    parameters:
+      - $ref: "#/components/parameters/RoundId"
+    post:
+      summary: Commit a guess
+      description: One guess per player, before the deadline. Only its hash goes on chain.
+      operationId: commitGuess
+      parameters:
+        - $ref: "#/components/parameters/ApiKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Guess"
+      responses:
+        "204":
+          description: Committed
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          description: Already guessed, or the deadline has passed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          $ref: "#/components/responses/NotMined"
+
+  /medals:
+    get:
+      summary: The medals the caller holds
+      operationId: listUserMedals
+      parameters:
+        - $ref: "#/components/parameters/ApiKey"
+      responses:
+        "200":
+          description: The medals
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Medal"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /medals/{tokenId}/transfer:
+    parameters:
+      - $ref: "#/components/parameters/TokenId"
+    post:
+      summary: Give a medal you hold to another player
+      operationId: transferMedal
+      parameters:
+        - $ref: "#/components/parameters/ApiKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MedalTransfer"
+      responses:
+        "204":
+          description: Transferred
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: You don't hold this medal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such medal, or no such player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "504":
+          $ref: "#/components/responses/NotMined"
+
+  /medals/{tokenId}/burn:
+    parameters:
+      - $ref: "#/components/parameters/TokenId"
+    post:
+      summary: Burn a medal you hold
+      description: Who won it stays recorded on chain.
+      operationId: burnMedal
+      parameters:
+        - $ref: "#/components/parameters/ApiKey"
+      responses:
+        "204":
+          description: Burned
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: You don't hold this medal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "504":
+          $ref: "#/components/responses/NotMined"
+
+components:
+  parameters:
+    ApiKey:
+      name: X-Api-Key
+      in: header
+      required: true
+      description: Your API key
+      schema:
+        type: string
+    RoundId:
+      name: roundId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    TokenId:
+      name: tokenId
+      in: path
+      required: true
+      description: roundId * 10 + rank
+      schema:
+        type: integer
+        minimum: 11
+
+  responses:
+    NotMined:
+      description: Not mined in time; the transaction may still be mined later
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Missing or unknown API key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Address:
+      type: string
+      description: Ethereum address
+      pattern: "^0x[0-9a-fA-F]{40}$"
+      example: "0x5FbDB2315678afecb367f032d93F642f64180aa3"
+    Username:
+      type: string
+      pattern: "^[a-z0-9_]{3,32}$"
+      example: alice
+    Word:
+      type: string
+      description: Five letters, case-insensitive
+      pattern: "^[A-Za-z]{5}$"
+      example: CRANE
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          example: the deadline of round 12 has passed
+
+    NewUser:
+      type: object
+      required: [username]
+      properties:
+        username:
+          $ref: "#/components/schemas/Username"
+
+    Registration:
+      type: object
+      required: [username, address, apiKey]
+      properties:
+        username:
+          $ref: "#/components/schemas/Username"
+        address:
+          $ref: "#/components/schemas/Address"
+        apiKey:
+          type: string
+          description: Shown only once
+
+    NewRound:
+      type: object
+      required: [solution, seconds]
+      properties:
+        solution:
+          $ref: "#/components/schemas/Word"
+        seconds:
+          type: integer
+          minimum: 10
+          maximum: 604800
+          description: Seconds until the deadline
+          example: 3600
+
+    Round:
+      type: object
+      required: [id, deadline]
+      properties:
+        id:
+          type: integer
+          example: 12
+        deadline:
+          type: string
+          format: date-time
+
+    Guess:
+      type: object
+      required: [word]
+      properties:
+        word:
+          $ref: "#/components/schemas/Word"
+
+    Medal:
+      type: object
+      required: [tokenId, roundId, rank, winner]
+      properties:
+        tokenId:
+          type: integer
+          example: 121
+        roundId:
+          type: integer
+          example: 12
+        rank:
+          type: integer
+          enum: [1, 2, 3]
+          description: 1 = gold, 2 = silver, 3 = bronze
+        winner:
+          $ref: "#/components/schemas/Username"
+
+    MedalTransfer:
+      type: object
+      required: [to]
+      properties:
+        to:
+          allOf:
+            - $ref: "#/components/schemas/Username"
+          description: The receiving player

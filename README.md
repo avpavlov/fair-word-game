@@ -1,0 +1,119 @@
+# Fair Word Game
+
+A word-guessing game that (almost) nobody can rig.
+
+## The game
+
+1. A gamemaster starts a round with a secret five-letter word and a deadline.
+2. Players each commit one guess before the deadline.
+3. After the deadline, during a short reveal window, the solution is revealed, then
+   the correct guesses.
+4. When the reveal window ends, the round is finalized: the first three players who
+   guessed correctly win gold, silver and bronze medal NFTs.
+   If the gamemaster never revealed the solution, the round is voided.
+
+## Why a blockchain
+
+The gamemaster is the party players would otherwise have to trust. On a shared chain the contract
+guarantees that:
+
+- **nobody can copy a guess.** Players commit a salted hash of their guess, bound
+  to the round and to their own address, and reveal the word only later.
+- **the gamemaster can't change the solution.** It is committed as a hash when the
+  round starts, and the reveal must match it.
+- **nobody can guess late, and the gamemaster can't veto.** The deadline and the
+  reveal window are checked on chain, the window's length is the same for every
+  round, and the gamemaster must reveal before the players do.
+- **"first" is decided by the chain,** not by an operator's clock: each commit gets
+  a sequence number in chain order.
+- **the scoring can be replayed by anyone,** and medals are publicly verifiable.
+
+## Not 100% fair
+
+- **The gamemaster can tell a friend the solution in advance,** and there is no way
+  to detect it.
+- **The gamemaster can pick a word that doesn't exist.** This can only be detected
+  after the reveal.
+- **Guesses in the same block are ranked in the order the validator chose.** On this
+  chain the operator runs the validators, so they could reorder them.
+
+## The smart contracts
+
+**[`contracts/WordGame.sol`](contracts/WordGame.sol)**: the game rules. One instance;
+rounds are entries in a mapping. It has no owner or admin. 
+
+| Function | Called by | What it does                                                                                                                                        |
+|---|---|-----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `startRound(roundId, solutionCommit, deadline)` | any account, which becomes the round's gamemaster | Starts a round; only `keccak256(word, salt, roundId)` goes on chain. The reveal window ends at `deadline + revealWindow`. The length of the reveal window (in seconds) is fixed when the contract is deployed.                          |
+| `commitGuess(roundId, guessCommit)` | player | Records `keccak256(word, salt, roundId, player)` and a sequence number; one per player, before the deadline                                         |
+| `revealSolution(roundId, word, salt)` | the round's gamemaster | In the reveal window: publishes the solution, checked against its commitment                                                                        |
+| `revealGuess(roundId, word, salt)` | player | In the reveal window, after the solution: publishes a guess, checked against its commitment; correct ones enter a 3-slot podium ordered by sequence |
+| `finalize(roundId)` | anyone | After the reveal window: records `winners` and mints medals, or voids the round                                                                     |
+
+**[`contracts/Medals.sol`](contracts/Medals.sol)**: the medal NFTs minted by WordGame.
+
+- Token id = `roundId * 10 + rank` (1 gold, 2 silver, 3 bronze), so a round can't
+  have two golds.
+- Holders can transfer and burn medals. Who *won* stays recorded in WordGame's
+  `winners`, separately from who *holds* the medal now.
+- `tokenURI` = a base URL fixed at deployment + token id.
+
+## The API
+
+[`api/openapi.yaml`](api/openapi.yaml): the minimum for a complete round.
+The API hides the blockchain: users never handle keys or transactions.
+
+| Endpoint | API key | What it does |
+|---|---|---|
+| `POST /users` | — | Register as a player: get an Ethereum account and an API key |
+| `GET /rounds` | — | List the rounds open for guesses |
+| `GET /rounds/{id}` | — | A round's id and deadline |
+| `POST /rounds` | gamemaster's | Start a round: word + seconds until the deadline |
+| `POST /rounds/{id}/guesses` | player's | Commit a guess |
+| `GET /medals` | player's | The medals the caller holds |
+| `POST /medals/{tokenId}/transfer` | holder's | Give a medal you hold to another player |
+| `POST /medals/{tokenId}/burn` | holder's | Burn a medal you hold |
+
+- **Users identify themselves with an API key** (`X-Api-Key` header); the service
+  stores only its hash. Players get theirs once, at registration. Gamemasters can't
+  register: the operator sets them up with the service and hands out their keys.
+  OAuth 2.0 / OpenID Connect can replace API keys later.
+- **Writes are synchronous:** a request that changes the chain is answered once its
+  transaction is mined, with the real outcome: success, or the contract's reason for
+  rejecting it (e.g. the round's deadline has passed).
+- **The service runs the rest of the round by itself:** it reveals the solution and
+  the correct guesses in the reveal window, and finalizes when the window ends.
+- **Deployment is automatic,** including redeploying if the chain is wiped.
+- **Later extensions:** round results, a scoreboard, medal metadata.
+
+### Trade-off: synchronous writes
+
+A transaction isn't done when it is sent, only when it is mined into a block. This
+API waits for that, which keeps clients simple: one request, one definite answer.
+On this chain a block comes every 2 seconds, so a write takes a few seconds.
+
+The alternative is asynchronous writes: answer `202 Accepted` at once, keep
+following the transaction in the background, and let clients ask for its status.
+That needs a status endpoint and more client logic. It can be added later without changing the contracts.
+
+## Accounts and keys
+
+Every action on the chain is a transaction signed with an account's private key.
+The service holds the keys on behalf of its users (custodial) and signs every
+transaction itself, sending it with `eth_sendRawTransaction`.
+
+| Account            | Signs |
+|--------------------|---|
+| Deployer           | Deploying the contracts (once per deployment); no special rights afterwards |
+| One per gamemaster | Starting rounds and revealing their solutions |
+| One per player     | Committing and revealing guesses; transferring and burning their medals |
+| Any                | `finalize`, which anyone may call |
+
+A user's API key and their Ethereum private key are different things: the API key
+only tells the service who is calling; the private key never leaves the service.
+
+
+## Status
+
+Design stage: the contracts and the API are defined. The service implementation and
+instructions to build, run and test it come next.
