@@ -1,2 +1,7 @@
 # IDE settings
 .idea/
+# Foundry build output
+out/
+cache/
+# Go build output
+bin/
