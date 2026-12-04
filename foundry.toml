@@ -1,0 +1,18 @@
+# Foundry builds and tests the contracts (run through Docker: make contracts / make test).
+[profile.default]
+src = "contracts"
+test = "test"
+out = "out"
+libs = ["lib"]
+solc_version = "0.8.38"
+evm_version = "prague"
+optimizer = true
+remappings = [
+    "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
+    "forge-std/=lib/forge-std/src/",
+]
+
+[lint]
+# Keep conventional ERC-721 names: lowercase public immutables (medals(), game()),
+# and "URI" as in OpenZeppelin's _baseURI, which Medals overrides.
+exclude_lints = ["screaming-snake-case-immutable", "mixed-case-variable", "mixed-case-function"]

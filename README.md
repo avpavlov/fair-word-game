@@ -113,7 +113,21 @@ A user's API key and their Ethereum private key are different things: the API ke
 only tells the service who is calling; the private key never leaves the service.
 
 
+## Running it
+
+You need Go and Docker. Foundry runs from its Docker image, so it doesn't need
+installing. Clone with `git clone --recurse-submodules` (OpenZeppelin and forge-std
+are submodules).
+
+```
+make test   # Go tests and the contract tests (forge test)
+make up     # Besu, Postgres and the service; API on http://localhost:8080
+make down   # stop and wipe the chain and the database
+```
+
+`GET /health` checks that the service can reach Postgres and the chain.
+
 ## Status
 
-Design stage: the contracts and the API are defined. The service implementation and
-instructions to build, run and test it come next.
+Work in progress: the local stack and the contract tests are in place. The API
+endpoints come next.
