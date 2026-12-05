@@ -17,7 +17,16 @@ var (
 	ErrInvalidWord    = errors.New("the word must be 5 letters")
 	ErrInvalidSeconds = fmt.Errorf("seconds must be between %d and %d", minSeconds, maxSeconds)
 	ErrRoundNotFound  = errors.New("round not found")
+	ErrAlreadyGuessed = errors.New("you have already guessed in this round")
 
 	// ErrNotMined means the transaction was sent but not mined in time.
 	ErrNotMined = errors.New("the transaction was not mined in time; it may still be mined later")
 )
+
+// RejectedError means the contract rejected the transaction. Reason says why,
+// in words, e.g. "the deadline of round 12 has passed".
+type RejectedError struct {
+	Reason string
+}
+
+func (e *RejectedError) Error() string { return e.Reason }

@@ -132,11 +132,13 @@ make wipe-all    # stop and delete the chain and the database
 
 ```
 ./cli.sh health                  # can the service reach Postgres and the chain; the deployed contract
-./cli.sh add-user alice          # register a player; the API key in the answer is shown only once
+./cli.sh add-user alice          # register a player; the API key is shown once, and saved in .keys/alice
 ./cli.sh start-round CRANE 300   # as the gamemaster: the solution, and seconds until the deadline
 ./cli.sh rounds                  # the rounds open for guesses
 ./cli.sh round 1                 # one round
+./cli.sh guess alice 1 SLATE     # as player alice: guess in round 1; only its hash goes on chain
 ./cli.sh dump-game               # what the chain holds for the deployed game, read with Foundry's cast
+./cli.sh clocks                  # Besu's clock and this machine's; they should match to the second
 ```
 
 The service deploys the contracts on first start, and again after the chain is
@@ -145,7 +147,7 @@ deployment.
 
 A write answers once its transaction is mined, or 504 after `TX_TIMEOUT`. After
 a 504 the transaction may still be mined: every instance checks such leftovers
-every 10 seconds, so the round shows up once it is mined (or is dropped if it
+every 10 seconds, so the round or guess counts once it is mined (or is dropped if it
 never will be).
 
 Settings (environment variables; `docker-compose.yml` has development values):
@@ -164,4 +166,5 @@ Settings (environment variables; `docker-compose.yml` has development values):
 ## Status
 
 Work in progress: the local stack, the contract tests, player registration,
-contract deployment and starting rounds work. Guesses come next.
+contract deployment, starting rounds and guessing work. Revealing, finalizing
+and medals come next.

@@ -50,6 +50,32 @@ func (s *RoundService) Reconcile(ctx context.Context, olderThan time.Duration, l
 	return nil
 }
 
+// Reconcile settles pending guesses (see above).
+func (s *GuessService) Reconcile(ctx context.Context, olderThan time.Duration, log *slog.Logger) error {
+	guesses, err := s.store.GetPendingGuesses(ctx, time.Now().Add(-olderThan))
+	if err != nil {
+		return err
+	}
+	for _, g := range guesses {
+		state, err := txState(ctx, s.blockchain, g.TxHash)
+		if err != nil {
+			return err // unknown is not the same as "never mined": try again next run
+		}
+		switch state {
+		case blockchain.TxMined:
+			err = s.store.UpdateGuessStatus(ctx, g.RoundID, g.Username, store.GuessCommitted, g.TxHash)
+			log.Info("reconcile: guess committed", "round", g.RoundID, "player", g.Username)
+		case blockchain.TxReverted, blockchain.TxUnknown:
+			err = s.store.DeleteGuess(ctx, g.RoundID, g.Username)
+			log.Info("reconcile: guess deleted, its transaction will never be mined", "round", g.RoundID, "player", g.Username)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // txState asks the chain about a row's transaction. A row without a hash never
 // got as far as sending it.
 func txState(ctx context.Context, bc *blockchain.Blockchain, txHash string) (blockchain.TxState, error) {
