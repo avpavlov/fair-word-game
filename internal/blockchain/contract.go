@@ -1,6 +1,7 @@
 package blockchain
 
 import (
+	"bytes"
 	_ "embed"
 	"strings"
 
@@ -49,11 +50,51 @@ func StartRoundData(roundID uint64, solutionCommit [32]byte, deadline uint64) ([
 	return wordGameABI.Pack("startRound", roundID, solutionCommit, deadline)
 }
 
+// GuessCommitment is the hash commitGuess puts on chain:
+// keccak256(abi.encode(word, salt, roundId, player)), computed exactly as
+// WordGame.revealGuess checks it later. The player is part of it, so nobody
+// can copy another player's commit.
+func GuessCommitment(word string, salt [32]byte, roundID uint64, player ethcommon.Address) ([32]byte, error) {
+	encoded, err := abi.Arguments{{Type: stringType}, {Type: bytes32Type}, {Type: uint64Type}, {Type: addressType}}.
+		Pack(word, salt, roundID, player)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return crypto.Keccak256Hash(encoded), nil
+}
+
+// CommitGuessData is the data of a transaction calling WordGame.commitGuess.
+func CommitGuessData(roundID uint64, guessCommit [32]byte) ([]byte, error) {
+	return wordGameABI.Pack("commitGuess", roundID, guessCommit)
+}
+
+// DecodeError reads the error WordGame rejected a transaction with. data is a
+// 4-byte selector naming the error, then its encoded arguments. It returns the
+// error's name, e.g. "DeadlinePassed", and its arguments; the name is "" if data
+// is not one of WordGame's errors, and args is nil if they can't be decoded.
+func DecodeError(data []byte) (name string, args []any) {
+	if len(data) < 4 {
+		return "", nil
+	}
+	for _, e := range wordGameABI.Errors {
+		if !bytes.Equal(e.ID[:4], data[:4]) {
+			continue
+		}
+		unpacked, err := e.Unpack(data)
+		if values, ok := unpacked.([]any); err == nil && ok {
+			return e.Name, values
+		}
+		return e.Name, nil
+	}
+	return "", nil
+}
+
 // ABI types, for encoding values before hashing them.
 var (
 	stringType  = mustNewType("string")
 	bytes32Type = mustNewType("bytes32")
 	uint64Type  = mustNewType("uint64")
+	addressType = mustNewType("address")
 )
 
 func mustNewType(name string) abi.Type {

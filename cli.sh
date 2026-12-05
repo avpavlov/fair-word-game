@@ -2,12 +2,16 @@
 # Calls the API from the command line, for trying the service by hand.
 #
 #   ./cli.sh health                  # is the service up, which contract is deployed
-#   ./cli.sh add-user alice          # register a player; prints its API key (shown only once)
+#   ./cli.sh add-user alice          # register a player; prints its API key and saves it in .keys/
 #   ./cli.sh start-round CRANE 300   # as the gamemaster: solution, seconds until the deadline
 #   ./cli.sh rounds                  # the rounds open for guesses
 #   ./cli.sh round 1                 # one round
+#   ./cli.sh guess alice 1 SLATE     # as player alice (key from .keys/alice): guess in round 1
 #   ./cli.sh dump-game               # what the chain holds for the deployed game, as JSON
+#   ./cli.sh clocks                  # Besu's clock and this machine's, to spot a drifting VM clock
 #
+# The API shows a player's key only once, so add-user keeps it in .keys/<username>
+# (ignored by git) for the commands that act as that player.
 # dump-game reads the chain directly, not through the API, with Foundry's cast
 # from its Docker image. The contract address comes from /health.
 # API_URL overrides the address, default http://localhost:8080. GAMEMASTER_API_KEY
@@ -18,7 +22,7 @@ API_URL=${API_URL:-http://localhost:8080}
 GAMEMASTER_API_KEY=${GAMEMASTER_API_KEY:-dev-gamemaster-key-0123456789abcdef}
 
 usage() {
-	sed -n '4,9s/^#   //p' "$0"
+	sed -n '4,11s/^#   //p' "$0"
 	exit 1
 }
 
@@ -86,7 +90,13 @@ health)
 	;;
 add-user)
 	[ $# -eq 2 ] || usage
-	call POST /users "{\"username\":\"$2\"}"
+	body=$(call POST /users "{\"username\":\"$2\"}")
+	echo "$body"
+	key=$(echo "$body" | sed -n 's/.*"apiKey":"\([^"]*\)".*/\1/p')
+	if [ -n "$key" ]; then
+		mkdir -p .keys
+		echo "$key" > ".keys/$2"
+	fi
 	;;
 start-round)
 	[ $# -eq 3 ] || usage
@@ -98,6 +108,17 @@ rounds)
 round)
 	[ $# -eq 2 ] || usage
 	call GET "/rounds/$2"
+	;;
+guess)
+	[ $# -eq 4 ] || usage
+	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
+	call POST "/rounds/$3/guesses" "{\"word\":\"$4\"}" "$(cat ".keys/$2")"
+	;;
+clocks)
+	# Both in UTC, so they compare whatever the time zones. Besu's is read
+	# first; starting the command in its container takes a fraction of a second.
+	echo " besu: $(docker exec fair-word-game-besu-1 date -u '+%Y-%m-%d %H:%M:%S')"
+	echo "local: $(date -u '+%Y-%m-%d %H:%M:%S')"
 	;;
 dump-game)
 	address=$(curl -s "$API_URL/health" | sed -n 's/.*"wordGame":"\([^"]*\)".*/\1/p') || true

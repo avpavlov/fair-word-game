@@ -77,11 +77,12 @@ func run(log *slog.Logger) error {
 	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
 
 	roundService := services.NewRoundService(st, keystore, userService, chain, dep.ID, dep.WordGame)
-	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile)
+	guessService := services.NewGuessService(st, keystore, userService, roundService, chain, dep.WordGame)
+	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile, guessService.Reconcile)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, log).Routes(),
+		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, guessService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

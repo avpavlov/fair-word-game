@@ -16,6 +16,7 @@ import (
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
+	"github.com/ethereum/go-ethereum/rpc"
 
 	"github.com/avpavlov/fair-word-game/internal/store"
 )
@@ -77,6 +78,13 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 	// Simulate first: this gives the gas needed, or an error if the contract
 	// would reject the transaction, without sending anything.
 	gas, err := b.eth.EstimateGas(ctx, ethereum.CallMsg{From: from, To: to, Data: data})
+	var dataErr rpc.DataError
+	if errors.As(err, &dataErr) {
+		// "Execution reverted": the node returns the contract's error as hex.
+		if hexData, ok := dataErr.ErrorData().(string); ok {
+			return nil, &RevertError{Data: ethcommon.FromHex(hexData)}
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +99,9 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 		return nil, err
 	}
 	if receipt.Status != types.ReceiptStatusSuccessful {
-		return nil, fmt.Errorf("transaction %s reverted", hash.Hex())
+		// Accepted by the simulation, rejected when mined: the chain changed in
+		// between (e.g. the deadline passed).
+		return nil, &RevertError{}
 	}
 	return receipt, nil
 }

@@ -16,14 +16,16 @@ import (
 type HealthCheck func(ctx context.Context) (map[string]any, error)
 
 type Server struct {
-	check  HealthCheck
-	users  *services.UserService
-	rounds *services.RoundService
-	log    *slog.Logger
+	check   HealthCheck
+	users   *services.UserService
+	rounds  *services.RoundService
+	guesses *services.GuessService
+	log     *slog.Logger
 }
 
-func NewServer(check HealthCheck, users *services.UserService, rounds *services.RoundService, log *slog.Logger) *Server {
-	return &Server{check: check, users: users, rounds: rounds, log: log}
+func NewServer(check HealthCheck, users *services.UserService, rounds *services.RoundService,
+	guesses *services.GuessService, log *slog.Logger) *Server {
+	return &Server{check: check, users: users, rounds: rounds, guesses: guesses, log: log}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -33,6 +35,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /rounds", s.authenticate(services.RoleGamemaster, s.startRound))
 	mux.HandleFunc("GET /rounds", s.listOpenRounds)
 	mux.HandleFunc("GET /rounds/{roundId}", s.getRound)
+	mux.HandleFunc("POST /rounds/{roundId}/guesses", s.authenticate(services.RolePlayer, s.commitGuess))
 	return mux
 }
 
