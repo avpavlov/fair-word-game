@@ -12,10 +12,9 @@ import (
 	"regexp"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
-	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avpavlov/fair-word-game/internal/keystore"
+	"github.com/avpavlov/fair-word-game/internal/store"
 )
 
 const (
@@ -39,18 +38,18 @@ type User struct {
 	Address  ethcommon.Address
 }
 
-type Store struct {
-	db *pgxpool.Pool
-	ks *keystore.Keystore
+type Service struct {
+	store *store.Store
+	ks    *keystore.Keystore
 }
 
-func NewStore(db *pgxpool.Pool, ks *keystore.Keystore) *Store {
-	return &Store{db: db, ks: ks}
+func NewService(st *store.Store, ks *keystore.Keystore) *Service {
+	return &Service{store: st, ks: ks}
 }
 
 // Register creates a player. The API key is returned only here; the database
 // keeps just its hash.
-func (s *Store) Register(ctx context.Context, username string) (User, string, error) {
+func (s *Service) Register(ctx context.Context, username string) (User, string, error) {
 	if !validUsername.MatchString(username) {
 		return User{}, "", ErrInvalidUsername
 	}
@@ -60,12 +59,14 @@ func (s *Store) Register(ctx context.Context, username string) (User, string, er
 	}
 	apiKey := newAPIKey()
 
-	_, err = s.db.Exec(ctx,
-		`INSERT INTO users (username, role, address, encrypted_key, api_key_hash)
-		 VALUES ($1, $2, $3, $4, $5)`,
-		username, RolePlayer, address.Hex(), s.ks.SealKey(key), HashAPIKey(apiKey))
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_pkey" {
+	err = s.store.CreateUser(ctx, store.User{
+		Username:     username,
+		Role:         RolePlayer,
+		Address:      address.Hex(),
+		EncryptedKey: s.ks.SealKey(key),
+		APIKeyHash:   HashAPIKey(apiKey),
+	})
+	if errors.Is(err, store.ErrDuplicate) {
 		return User{}, "", ErrUsernameTaken
 	}
 	if err != nil {
@@ -74,26 +75,28 @@ func (s *Store) Register(ctx context.Context, username string) (User, string, er
 	return User{Username: username, Role: RolePlayer, Address: address}, apiKey, nil
 }
 
-// EnsureGamemaster creates the gamemaster if it doesn't exist yet, and sets its
-// API key. It runs on every start, so changing the key in the environment rotates
-// it. Instances starting together are safe: only one INSERT can win.
-func (s *Store) EnsureGamemaster(ctx context.Context, apiKey string) error {
+// GetOrCreateGamemaster returns the gamemaster, creating it on first start, and
+// sets its API key. It runs on every start, so changing the key in the
+// environment rotates it; the gamemaster's account stays the same.
+func (s *Service) GetOrCreateGamemaster(ctx context.Context, apiKey string) (User, error) {
 	key, address, err := keystore.NewAccount()
 	if err != nil {
-		return err
+		return User{}, err
 	}
-	_, err = s.db.Exec(ctx,
-		`INSERT INTO users (username, role, address, encrypted_key, api_key_hash)
-		 VALUES ($1, $2, $3, $4, $5)
-		 ON CONFLICT (username) DO NOTHING`,
-		GamemasterUsername, RoleGamemaster, address.Hex(), s.ks.SealKey(key), HashAPIKey(apiKey))
+	stored, err := s.store.GetOrCreateUser(ctx, store.User{
+		Username:     GamemasterUsername,
+		Role:         RoleGamemaster,
+		Address:      address.Hex(),
+		EncryptedKey: s.ks.SealKey(key),
+		APIKeyHash:   HashAPIKey(apiKey),
+	})
 	if err != nil {
-		return err
+		return User{}, err
 	}
-	_, err = s.db.Exec(ctx,
-		`UPDATE users SET api_key_hash = $2 WHERE username = $1`,
-		GamemasterUsername, HashAPIKey(apiKey))
-	return err
+	if err := s.store.UpdateAPIKeyHash(ctx, GamemasterUsername, HashAPIKey(apiKey)); err != nil {
+		return User{}, err
+	}
+	return User{Username: stored.Username, Role: stored.Role, Address: ethcommon.HexToAddress(stored.Address)}, nil
 }
 
 // newAPIKey returns 32 random bytes as hex: too long to guess, so a plain

@@ -8,20 +8,20 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/ethclient"
-	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/avpavlov/fair-word-game/internal/store"
 	"github.com/avpavlov/fair-word-game/internal/users"
 )
 
 type Server struct {
-	db    *pgxpool.Pool
+	store *store.Store
 	eth   *ethclient.Client
-	users *users.Store
+	users *users.Service
 	log   *slog.Logger
 }
 
-func NewServer(db *pgxpool.Pool, eth *ethclient.Client, users *users.Store, log *slog.Logger) *Server {
-	return &Server{db: db, eth: eth, users: users, log: log}
+func NewServer(st *store.Store, eth *ethclient.Client, users *users.Service, log *slog.Logger) *Server {
+	return &Server{store: st, eth: eth, users: users, log: log}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -37,7 +37,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 
-	if err := s.db.Ping(ctx); err != nil {
+	if err := s.store.Ping(ctx); err != nil {
 		s.log.Warn("health: database unreachable", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "database unreachable")
 		return

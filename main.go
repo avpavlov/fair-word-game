@@ -12,12 +12,11 @@ import (
 	"time"
 
 	"github.com/ethereum/go-ethereum/ethclient"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/avpavlov/fair-word-game/internal/api"
 	"github.com/avpavlov/fair-word-game/internal/config"
-	fwgdb "github.com/avpavlov/fair-word-game/internal/db"
 	"github.com/avpavlov/fair-word-game/internal/keystore"
+	"github.com/avpavlov/fair-word-game/internal/store"
 	"github.com/avpavlov/fair-word-game/internal/users"
 )
 
@@ -39,24 +38,26 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer st.Close()
 
 	// Database initialization: schema, then the single gamemaster.
-	if err := fwgdb.Migrate(ctx, db); err != nil {
+	if err := st.Migrate(ctx); err != nil {
 		return err
 	}
 	ks, err := keystore.New(cfg.MasterKey)
 	if err != nil {
 		return err
 	}
-	userStore := users.NewStore(db, ks)
-	if err := userStore.EnsureGamemaster(ctx, cfg.GamemasterAPIKey); err != nil {
+	userService := users.NewService(st, ks)
+	gamemaster, err := userService.GetOrCreateGamemaster(ctx, cfg.GamemasterAPIKey)
+	if err != nil {
 		return err
 	}
+	log.Info("gamemaster ready", "address", gamemaster.Address.Hex())
 
 	eth, err := ethclient.DialContext(ctx, cfg.BesuEndpoint)
 	if err != nil {
@@ -66,7 +67,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(db, eth, userStore, log).Routes(),
+		Handler:           api.NewServer(st, eth, userService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
