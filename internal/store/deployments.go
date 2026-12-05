@@ -7,9 +7,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ErrNotFound means there is no such row.
-var ErrNotFound = errors.New("not found")
-
 // ServiceAccount is the service's own Ethereum account.
 type ServiceAccount struct {
 	Address      string

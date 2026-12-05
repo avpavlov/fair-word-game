@@ -7,23 +7,21 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ethereum/go-ethereum/ethclient"
-
-	"github.com/avpavlov/fair-word-game/internal/deploy"
+	"github.com/avpavlov/fair-word-game/internal/blockchain"
+	"github.com/avpavlov/fair-word-game/internal/services"
 	"github.com/avpavlov/fair-word-game/internal/store"
-	"github.com/avpavlov/fair-word-game/internal/users"
 )
 
 type Server struct {
-	store *store.Store
-	eth   *ethclient.Client
-	dep   deploy.Deployment
-	users *users.Service
-	log   *slog.Logger
+	store      *store.Store
+	blockchain *blockchain.Blockchain
+	dep        services.Deployment
+	users      *services.UserService
+	log        *slog.Logger
 }
 
-func NewServer(st *store.Store, eth *ethclient.Client, dep deploy.Deployment, users *users.Service, log *slog.Logger) *Server {
-	return &Server{store: st, eth: eth, dep: dep, users: users, log: log}
+func NewServer(st *store.Store, blockchain *blockchain.Blockchain, dep services.Deployment, users *services.UserService, log *slog.Logger) *Server {
+	return &Server{store: st, blockchain: blockchain, dep: dep, users: users, log: log}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -45,7 +43,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "database unreachable")
 		return
 	}
-	chainID, err := s.eth.ChainID(ctx)
+	chainID, err := s.blockchain.ChainID(ctx)
 	if err != nil {
 		s.log.Warn("health: chain unreachable", "err", err)
 		writeError(w, http.StatusServiceUnavailable, "chain unreachable")

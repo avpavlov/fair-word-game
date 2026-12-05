@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/avpavlov/fair-word-game/internal/users"
+	"github.com/avpavlov/fair-word-game/internal/services"
 )
 
 // register handles POST /users: a new player gets an Ethereum account and an
@@ -21,9 +21,9 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 
 	user, apiKey, err := s.users.Register(r.Context(), req.Username)
 	switch {
-	case errors.Is(err, users.ErrInvalidUsername):
+	case errors.Is(err, services.ErrInvalidUsername):
 		writeError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, users.ErrUsernameTaken):
+	case errors.Is(err, services.ErrUsernameTaken):
 		writeError(w, http.StatusConflict, err.Error())
 	case err != nil:
 		s.log.Error("register", "err", err)

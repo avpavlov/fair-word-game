@@ -4,5 +4,5 @@ out
 cache
 *.exe
 # Built by the Dockerfile's contracts stage instead.
-internal/contract/WordGame.abi.json
-internal/contract/WordGame.bin
+internal/blockchain/WordGame.abi.json
+internal/blockchain/WordGame.bin

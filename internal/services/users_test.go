@@ -1,4 +1,4 @@
-package users
+package services
 
 import (
 	"bytes"
@@ -23,7 +23,7 @@ func TestAPIKeys(t *testing.T) {
 	if len(a) != 64 || a == b {
 		t.Fatalf("API keys must be 64 hex characters and random: %q, %q", a, b)
 	}
-	if !bytes.Equal(HashAPIKey(a), HashAPIKey(a)) || bytes.Equal(HashAPIKey(a), HashAPIKey(b)) {
+	if !bytes.Equal(hashAPIKey(a), hashAPIKey(a)) || bytes.Equal(hashAPIKey(a), hashAPIKey(b)) {
 		t.Fatal("the hash must be stable and differ between keys")
 	}
 }

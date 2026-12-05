@@ -21,8 +21,8 @@ test: contracts
 # next to the Go code that embeds them. The Docker build does the same itself.
 contracts:
 	$(FORGE) build
-	$(FORGE) inspect WordGame abi --json > internal/contract/WordGame.abi.json
-	$(FORGE) inspect WordGame bytecode > internal/contract/WordGame.bin
+	$(FORGE) inspect WordGame abi --json > internal/blockchain/WordGame.abi.json
+	$(FORGE) inspect WordGame bytecode > internal/blockchain/WordGame.bin
 
 up:
 	docker compose up -d --build --wait

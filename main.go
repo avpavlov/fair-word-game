@@ -11,15 +11,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/ethereum/go-ethereum/ethclient"
-
 	"github.com/avpavlov/fair-word-game/internal/api"
-	"github.com/avpavlov/fair-word-game/internal/chain"
-	"github.com/avpavlov/fair-word-game/internal/config"
-	"github.com/avpavlov/fair-word-game/internal/deploy"
+	"github.com/avpavlov/fair-word-game/internal/blockchain"
 	"github.com/avpavlov/fair-word-game/internal/keystore"
+	"github.com/avpavlov/fair-word-game/internal/services"
 	"github.com/avpavlov/fair-word-game/internal/store"
-	"github.com/avpavlov/fair-word-game/internal/users"
 )
 
 func main() {
@@ -31,7 +27,7 @@ func main() {
 }
 
 func run(log *slog.Logger) error {
-	cfg, err := config.Load()
+	cfg, err := loadConfig()
 	if err != nil {
 		return err
 	}
@@ -50,34 +46,30 @@ func run(log *slog.Logger) error {
 	if err := st.Migrate(ctx); err != nil {
 		return err
 	}
-	ks, err := keystore.New(cfg.MasterKey)
+	keystore, err := keystore.New(cfg.MasterKey)
 	if err != nil {
 		return err
 	}
-	userService := users.NewService(st, ks)
+	userService := services.NewUserService(st, keystore)
 	gamemaster, err := userService.GetOrCreateGamemaster(ctx, cfg.GamemasterAPIKey)
 	if err != nil {
 		return err
 	}
 	log.Info("gamemaster ready", "address", gamemaster.Address.Hex())
 
-	eth, err := ethclient.DialContext(ctx, cfg.BesuEndpoint)
-	if err != nil {
-		return err
-	}
-	defer eth.Close()
-
 	// The contracts: deployed by the service account on first start, and again
 	// after the chain is wiped.
-	sender, err := chain.NewSender(ctx, st, eth, cfg.TxTimeout)
+	chain, err := blockchain.New(ctx, st, cfg.BesuEndpoint, cfg.TxTimeout)
 	if err != nil {
 		return err
 	}
-	serviceKey, err := deploy.GetOrCreateServiceKey(ctx, st, ks)
+	defer chain.Close()
+	deploymentService := services.NewDeploymentService(st, chain, keystore)
+	serviceKey, err := deploymentService.GetOrCreateServiceKey(ctx)
 	if err != nil {
 		return err
 	}
-	dep, err := deploy.GetOrCreateDeployment(ctx, st, eth, sender, serviceKey,
+	dep, err := deploymentService.GetOrCreateDeployment(ctx, serviceKey,
 		cfg.PublicURL+"/metadata/", uint64(cfg.RevealWindow.Seconds()))
 	if err != nil {
 		return err
@@ -86,7 +78,7 @@ func run(log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(st, eth, dep, userService, log).Routes(),
+		Handler:           api.NewServer(st, chain, dep, userService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

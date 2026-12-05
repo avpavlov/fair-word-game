@@ -17,9 +17,9 @@ FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY main.go ./
+COPY *.go ./
 COPY internal ./internal
-COPY --from=contracts /WordGame.abi.json /WordGame.bin ./internal/contract/
+COPY --from=contracts /WordGame.abi.json /WordGame.bin ./internal/blockchain/
 # The caches survive between builds, so only changed packages are recompiled.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -o /fair-word-game .

@@ -1,5 +1,4 @@
-// Package config reads the service's settings from environment variables.
-package config
+package main
 
 import (
 	"encoding/hex"
@@ -8,6 +7,7 @@ import (
 	"time"
 )
 
+// Config is the service's settings, read from environment variables.
 type Config struct {
 	HTTPAddr     string // where the API listens, e.g. ":8080"
 	DatabaseURL  string // Postgres connection string
@@ -23,7 +23,7 @@ type Config struct {
 	TxTimeout    time.Duration // how long to wait for a transaction to be mined
 }
 
-func Load() (Config, error) {
+func loadConfig() (Config, error) {
 	c := Config{
 		HTTPAddr:     getenv("HTTP_ADDR", ":8080"),
 		DatabaseURL:  os.Getenv("DATABASE_URL"),

@@ -1,7 +1,4 @@
-// Package contract holds the compiled WordGame contract: its ABI (the list of
-// functions, events and errors, used to encode calls) and its bytecode (the code
-// that is deployed). Both files come from `make contracts`.
-package contract
+package blockchain
 
 import (
 	_ "embed"
@@ -11,6 +8,9 @@ import (
 	ethcommon "github.com/ethereum/go-ethereum/common"
 )
 
+// The compiled WordGame contract: its ABI (the list of functions, events and
+// errors, used to encode calls) and its bytecode (the code that is deployed).
+// Both files come from `make contracts`.
 var (
 	//go:embed WordGame.abi.json
 	wordGameABIJSON string
