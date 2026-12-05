@@ -1,5 +1,5 @@
-// Package keystore generates Ethereum accounts and encrypts their private keys
-// before they are stored in the database.
+// Package keystore generates Ethereum accounts and encrypts secrets before they
+// are stored in the database.
 //
 // It uses AES-256-GCM with one master key from the environment, so the database
 // only ever holds ciphertext. In production the master key would come from a
@@ -38,12 +38,12 @@ func New(masterKey []byte) (*Keystore, error) {
 	return &Keystore{aead: aead}, nil
 }
 
-// seal encrypts plaintext. The result is nonce || ciphertext.
+// Seal encrypts plaintext. The result is nonce || ciphertext.
 //
 // label is authenticated but not encrypted: open must be given the same label.
-// We pass what the secret belongs to (the account address), so a ciphertext
-// copied onto another database row fails to decrypt instead of silently working.
-func (k *Keystore) seal(plaintext []byte, label string) []byte {
+// We pass what the secret belongs to, so a ciphertext copied onto another
+// database row fails to decrypt instead of silently working.
+func (k *Keystore) Seal(plaintext []byte, label string) []byte {
 	nonce := make([]byte, k.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		panic(err) // crypto/rand never fails on supported platforms
@@ -63,10 +63,10 @@ func NewAccount() (*ecdsa.PrivateKey, ethcommon.Address, error) {
 
 // SealKey encrypts a private key, bound to its address.
 func (k *Keystore) SealKey(key *ecdsa.PrivateKey) []byte {
-	return k.seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
+	return k.Seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
 }
 
-// open decrypts what seal produced.
+// open decrypts what Seal produced.
 func (k *Keystore) open(sealed []byte, label string) ([]byte, error) {
 	n := k.aead.NonceSize()
 	if len(sealed) < n {

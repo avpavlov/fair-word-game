@@ -6,6 +6,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	ethcommon "github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/crypto"
 )
 
 // The compiled WordGame contract: its ABI (the list of functions, events and
@@ -29,6 +30,38 @@ func DeploymentBytecode(medalsMetadataBaseURI string, revealWindowSeconds uint64
 		return nil, err
 	}
 	return append(ethcommon.FromHex(strings.TrimSpace(wordGameBin)), args...), nil
+}
+
+// SolutionCommitment is the hash startRound puts on chain:
+// keccak256(abi.encode(word, salt, roundId)), computed exactly as
+// WordGame.revealSolution checks it later.
+func SolutionCommitment(word string, salt [32]byte, roundID uint64) ([32]byte, error) {
+	encoded, err := abi.Arguments{{Type: stringType}, {Type: bytes32Type}, {Type: uint64Type}}.
+		Pack(word, salt, roundID)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return crypto.Keccak256Hash(encoded), nil
+}
+
+// StartRoundData is the data of a transaction calling WordGame.startRound.
+func StartRoundData(roundID uint64, solutionCommit [32]byte, deadline uint64) ([]byte, error) {
+	return wordGameABI.Pack("startRound", roundID, solutionCommit, deadline)
+}
+
+// ABI types, for encoding values before hashing them.
+var (
+	stringType  = mustNewType("string")
+	bytes32Type = mustNewType("bytes32")
+	uint64Type  = mustNewType("uint64")
+)
+
+func mustNewType(name string) abi.Type {
+	t, err := abi.NewType(name, "", nil)
+	if err != nil {
+		panic(err) // a fixed type name: a programming error, not a runtime one
+	}
+	return t
 }
 
 func mustParseABI(s string) abi.ABI {

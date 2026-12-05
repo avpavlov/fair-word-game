@@ -316,7 +316,7 @@ components:
           $ref: "#/components/schemas/Word"
         seconds:
           type: integer
-          minimum: 10
+          minimum: 30
           maximum: 604800
           description: Seconds until the deadline
           example: 3600
