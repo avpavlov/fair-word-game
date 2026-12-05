@@ -9,7 +9,8 @@ import (
 )
 
 // Round statuses: a round is stored as pending before its transaction is sent,
-// and becomes started once the transaction is mined.
+// gets the transaction's hash just before it is sent, and becomes started once
+// the transaction is mined.
 const (
 	RoundPending = "pending"
 	RoundStarted = "started"
@@ -46,6 +47,23 @@ func (s *Store) CreateRound(ctx context.Context, r Round) error {
 func (s *Store) UpdateRoundStatus(ctx context.Context, id int64, status, txHash string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE rounds SET status = $2, tx_hash = $3 WHERE id = $1`, id, status, txHash)
 	return err
+}
+
+// DeleteRound removes a round whose transaction will never be mined.
+func (s *Store) DeleteRound(ctx context.Context, id int64) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM rounds WHERE id = $1`, id)
+	return err
+}
+
+// GetPendingRounds returns the rounds still pending that were created before
+// createdBefore, of every deployment.
+func (s *Store) GetPendingRounds(ctx context.Context, createdBefore time.Time) ([]Round, error) {
+	rows, err := s.pool.Query(ctx, selectRounds+` WHERE status = $1 AND created_at < $2 ORDER BY id`,
+		RoundPending, createdBefore)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanRound)
 }
 
 // GetRound returns a round of the given deployment, or ErrNotFound.

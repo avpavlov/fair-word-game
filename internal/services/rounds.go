@@ -95,12 +95,15 @@ func (s *RoundService) StartRound(ctx context.Context, gamemaster User, solution
 	if err != nil {
 		return Round{}, err
 	}
-	receipt, err := s.blockchain.Send(ctx, key, &s.wordGame, data)
+	saveHash := func(hash ethcommon.Hash) error {
+		return s.store.UpdateRoundStatus(ctx, id, store.RoundPending, hash.Hex())
+	}
+	receipt, err := s.blockchain.Send(ctx, key, &s.wordGame, data, saveHash)
 	if errors.Is(err, blockchain.ErrNotMined) {
-		return Round{}, fmt.Errorf("%w: %w", ErrNotMined, err) // the round stays pending
+		return Round{}, fmt.Errorf("%w: %w", ErrNotMined, err) // the round stays pending; Reconcile settles it
 	}
 	if err != nil {
-		return Round{}, err // the round stays pending
+		return Round{}, err // the round stays pending; Reconcile settles it
 	}
 	if err := s.store.UpdateRoundStatus(ctx, id, store.RoundStarted, receipt.TxHash.Hex()); err != nil {
 		return Round{}, err
