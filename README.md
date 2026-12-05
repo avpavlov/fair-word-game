@@ -128,15 +128,17 @@ make wipe-besu   # stop and delete the chain only, as if the chain was reset
 make wipe-all    # stop and delete the chain and the database
 ```
 
-`GET /health` checks that the service can reach Postgres and the chain, and shows
-the deployed WordGame contract. The service deploys it on first start, and again
-after the chain is wiped (try `make wipe-besu`, then `make up`).
-
-Register a player (the API key in the answer is shown only once):
+`cli.sh` calls the API from the command line:
 
 ```
-curl -X POST localhost:8080/users -d '{"username":"alice"}'
+./cli.sh health            # can the service reach Postgres and the chain; the deployed contract
+./cli.sh add-user alice    # register a player; the API key in the answer is shown only once
+./cli.sh dump-game         # what the chain holds for the deployed game, read with Foundry's cast
 ```
+
+The service deploys the contracts on first start, and again after the chain is
+wiped: try `make wipe-besu`, then `make up`, and `./cli.sh health` shows a new
+deployment.
 
 Settings (environment variables; `docker-compose.yml` has development values):
 
