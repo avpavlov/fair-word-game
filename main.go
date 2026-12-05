@@ -76,9 +76,10 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
 
+	roundService := services.NewRoundService(st, keystore, userService, chain, dep.ID, dep.WordGame)
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(st, chain, dep, userService, log).Routes(),
+		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -93,4 +94,26 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	return nil
+}
+
+// healthCheck reports whether Postgres and the chain can be reached, and which
+// deployment of the contracts is in use.
+func healthCheck(st *store.Store, chain *blockchain.Blockchain, dep services.Deployment, log *slog.Logger) api.HealthCheck {
+	return func(ctx context.Context) (map[string]any, error) {
+		if err := st.Ping(ctx); err != nil {
+			log.Warn("health: database unreachable", "err", err)
+			return nil, errors.New("database unreachable")
+		}
+		chainID, err := chain.ChainID(ctx)
+		if err != nil {
+			log.Warn("health: chain unreachable", "err", err)
+			return nil, errors.New("chain unreachable")
+		}
+		return map[string]any{
+			"status":     "ok",
+			"chainId":    chainID,
+			"deployment": dep.ID,
+			"wordGame":   dep.WordGame.Hex(),
+		}, nil
+	}
 }

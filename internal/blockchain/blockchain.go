@@ -141,18 +141,20 @@ func (b *Blockchain) waitMined(ctx context.Context, hash ethcommon.Hash) (*types
 	defer cancel()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
-	for {
+	for ctx.Err() == nil {
 		receipt, err := b.eth.TransactionReceipt(ctx, hash)
 		if err == nil {
 			return receipt, nil
 		}
-		if !errors.Is(err, ethereum.NotFound) {
+		// NotFound means not mined yet. An error after the timeout comes from the
+		// timeout itself, cutting the request short: that is not mined either.
+		if !errors.Is(err, ethereum.NotFound) && ctx.Err() == nil {
 			return nil, err
 		}
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("transaction %s not mined within %s", hash.Hex(), b.timeout)
 		case <-ticker.C:
 		}
 	}
+	return nil, fmt.Errorf("%w: %s, waited %s", ErrNotMined, hash.Hex(), b.timeout)
 }

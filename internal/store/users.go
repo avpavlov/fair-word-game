@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -45,6 +46,27 @@ func (s *Store) GetOrCreateUser(ctx context.Context, candidate User) (User, erro
 	err = s.pool.QueryRow(ctx,
 		`SELECT username, role, address, encrypted_key, api_key_hash FROM users WHERE username = $1`,
 		candidate.Username).Scan(&u.Username, &u.Role, &u.Address, &u.EncryptedKey, &u.APIKeyHash)
+	return u, err
+}
+
+// GetUser returns the user with this username, or ErrNotFound.
+func (s *Store) GetUser(ctx context.Context, username string) (User, error) {
+	return s.getUser(ctx, `username = $1`, username)
+}
+
+// GetUserByAPIKeyHash returns the user with this API key hash, or ErrNotFound.
+func (s *Store) GetUserByAPIKeyHash(ctx context.Context, apiKeyHash []byte) (User, error) {
+	return s.getUser(ctx, `api_key_hash = $1`, apiKeyHash)
+}
+
+func (s *Store) getUser(ctx context.Context, where string, arg any) (User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx,
+		`SELECT username, role, address, encrypted_key, api_key_hash FROM users WHERE `+where,
+		arg).Scan(&u.Username, &u.Role, &u.Address, &u.EncryptedKey, &u.APIKeyHash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
 	return u, err
 }
 

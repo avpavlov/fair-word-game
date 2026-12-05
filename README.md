@@ -131,9 +131,12 @@ make wipe-all    # stop and delete the chain and the database
 `cli.sh` calls the API from the command line:
 
 ```
-./cli.sh health            # can the service reach Postgres and the chain; the deployed contract
-./cli.sh add-user alice    # register a player; the API key in the answer is shown only once
-./cli.sh dump-game         # what the chain holds for the deployed game, read with Foundry's cast
+./cli.sh health                  # can the service reach Postgres and the chain; the deployed contract
+./cli.sh add-user alice          # register a player; the API key in the answer is shown only once
+./cli.sh start-round CRANE 300   # as the gamemaster: the solution, and seconds until the deadline
+./cli.sh rounds                  # the rounds open for guesses
+./cli.sh round 1                 # one round
+./cli.sh dump-game               # what the chain holds for the deployed game, read with Foundry's cast
 ```
 
 The service deploys the contracts on first start, and again after the chain is
@@ -155,5 +158,5 @@ Settings (environment variables; `docker-compose.yml` has development values):
 
 ## Status
 
-Work in progress: the local stack, the contract tests, player registration and
-contract deployment work. Rounds and guesses come next.
+Work in progress: the local stack, the contract tests, player registration,
+contract deployment and starting rounds work. Guesses come next.

@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,9 +31,9 @@ type User struct {
 	Address  ethcommon.Address
 }
 
-// UserService registers players and creates the gamemaster. Each user gets an
-// Ethereum account, whose private key is stored encrypted, and an API key, of
-// which only a hash is stored.
+// UserService registers players, creates the gamemaster and recognizes users by
+// their API key. Each user gets an Ethereum account, whose private key is
+// stored encrypted, and an API key, of which only a hash is stored.
 type UserService struct {
 	store    *store.Store
 	keystore *keystore.Keystore
@@ -92,6 +93,31 @@ func (s *UserService) GetOrCreateGamemaster(ctx context.Context, apiKey string) 
 		return User{}, err
 	}
 	return User{Username: stored.Username, Role: stored.Role, Address: ethcommon.HexToAddress(stored.Address)}, nil
+}
+
+// Authenticate returns the user this API key belongs to, or ErrUnauthorized.
+func (s *UserService) Authenticate(ctx context.Context, apiKey string) (User, error) {
+	if apiKey == "" {
+		return User{}, ErrUnauthorized
+	}
+	stored, err := s.store.GetUserByAPIKeyHash(ctx, hashAPIKey(apiKey))
+	if errors.Is(err, store.ErrNotFound) {
+		return User{}, ErrUnauthorized
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return User{Username: stored.Username, Role: stored.Role, Address: ethcommon.HexToAddress(stored.Address)}, nil
+}
+
+// getSigningKey decrypts a user's private key, to sign a transaction for them.
+// The key stays in memory only.
+func (s *UserService) getSigningKey(ctx context.Context, username string) (*ecdsa.PrivateKey, error) {
+	stored, err := s.store.GetUser(ctx, username)
+	if err != nil {
+		return nil, err
+	}
+	return s.keystore.OpenKey(stored.EncryptedKey, ethcommon.HexToAddress(stored.Address))
 }
 
 // newAPIKey returns 32 random bytes as hex: too long to guess, so a plain
