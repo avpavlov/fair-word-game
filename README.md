@@ -143,6 +143,11 @@ The service deploys the contracts on first start, and again after the chain is
 wiped: try `make wipe-besu`, then `make up`, and `./cli.sh health` shows a new
 deployment.
 
+A write answers once its transaction is mined, or 504 after `TX_TIMEOUT`. After
+a 504 the transaction may still be mined: every instance checks such leftovers
+every 10 seconds, so the round shows up once it is mined (or is dropped if it
+never will be).
+
 Settings (environment variables; `docker-compose.yml` has development values):
 
 | Variable | Meaning |
@@ -154,7 +159,7 @@ Settings (environment variables; `docker-compose.yml` has development values):
 | `HTTP_ADDR` | where the API listens, default `:8080` |
 | `PUBLIC_URL` | where clients reach the API, default `http://localhost:8080`; medal metadata URLs start with it |
 | `REVEAL_WINDOW` | length of each round's reveal window, default `60s`; fixed at deployment |
-| `TX_TIMEOUT` | how long to wait for a transaction to be mined, default `30s` |
+| `TX_TIMEOUT` | how long a write may wait for the chain, mining included, default `30s` |
 
 ## Status
 

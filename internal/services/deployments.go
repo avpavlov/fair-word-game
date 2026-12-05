@@ -79,7 +79,7 @@ func (s *DeploymentService) GetOrCreateDeployment(ctx context.Context, key *ecds
 		if err != nil {
 			return err
 		}
-		receipt, err := s.blockchain.Send(ctx, key, nil, bytecode)
+		receipt, err := s.blockchain.Send(ctx, key, nil, bytecode, nil)
 		if err != nil {
 			return fmt.Errorf("deploying WordGame: %w", err)
 		}

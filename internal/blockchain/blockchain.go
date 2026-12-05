@@ -25,7 +25,7 @@ type Blockchain struct {
 	store   *store.Store
 	eth     *ethclient.Client
 	signer  types.Signer
-	timeout time.Duration // how long to wait for a transaction to be mined
+	timeout time.Duration // how long Send may take, mining included
 }
 
 // New connects to the node at endpoint and reads the chain id, which goes into
@@ -62,7 +62,16 @@ func (b *Blockchain) HasContract(ctx context.Context, address ethcommon.Address)
 
 // Send signs a transaction with key, submits it and waits until it is mined.
 // to is the contract to call, or nil to deploy a contract (data = bytecode).
-func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcommon.Address, data []byte) (*types.Receipt, error) {
+// All of it must finish within the timeout, even if the node stops answering:
+// a request is then always over when the reconciler looks at its leftovers.
+//
+// signed, if not nil, gets the transaction's hash after signing and before
+// sending, to store it: then whatever happens to the request, the transaction
+// can be looked up later (GetTxState). If it fails, nothing is sent.
+func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcommon.Address, data []byte,
+	signed func(hash ethcommon.Hash) error) (*types.Receipt, error) {
+	ctx, cancel := context.WithTimeout(ctx, b.timeout)
+	defer cancel()
 	from := crypto.PubkeyToAddress(key.PublicKey)
 
 	// Simulate first: this gives the gas needed, or an error if the contract
@@ -73,7 +82,7 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 	}
 	gas += gas / 5 // 20% headroom: state can change between the estimate and mining
 
-	hash, err := b.signAndSend(ctx, key, from, to, data, gas)
+	hash, err := b.signAndSend(ctx, key, from, to, data, gas, signed)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +111,7 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 // The lock makes senders for the same account take turns, so two of them never
 // read the same count.
 func (b *Blockchain) signAndSend(ctx context.Context, key *ecdsa.PrivateKey, from ethcommon.Address,
-	to *ethcommon.Address, data []byte, gas uint64) (ethcommon.Hash, error) {
+	to *ethcommon.Address, data []byte, gas uint64, signed func(hash ethcommon.Hash) error) (ethcommon.Hash, error) {
 
 	var hash ethcommon.Hash
 	err := b.store.WithNonceLock(ctx, from.Hex(), func() error {
@@ -113,6 +122,11 @@ func (b *Blockchain) signAndSend(ctx context.Context, key *ecdsa.PrivateKey, fro
 		tx, err := b.sign(key, nonce, to, data, gas)
 		if err != nil {
 			return err
+		}
+		if signed != nil {
+			if err := signed(tx.Hash()); err != nil {
+				return err
+			}
 		}
 		// SendTransaction encodes the signed transaction and calls eth_sendRawTransaction.
 		if err := b.eth.SendTransaction(ctx, tx); err != nil {
@@ -135,10 +149,9 @@ func (b *Blockchain) sign(key *ecdsa.PrivateKey, nonce uint64, to *ethcommon.Add
 }
 
 // waitMined polls for the receipt, which exists once the transaction is in a
-// block. Blocks come every 2 seconds on the local chain.
+// block. Blocks come every 2 seconds on the local chain. It gives up when ctx
+// ends.
 func (b *Blockchain) waitMined(ctx context.Context, hash ethcommon.Hash) (*types.Receipt, error) {
-	ctx, cancel := context.WithTimeout(ctx, b.timeout)
-	defer cancel()
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
@@ -157,4 +170,39 @@ func (b *Blockchain) waitMined(ctx context.Context, hash ethcommon.Hash) (*types
 		}
 	}
 	return nil, fmt.Errorf("%w: %s, waited %s", ErrNotMined, hash.Hex(), b.timeout)
+}
+
+// TxState is what the chain knows about a sent transaction.
+type TxState int
+
+const (
+	TxUnknown  TxState = iota // neither mined nor waiting: never sent, or dropped by the node
+	TxWaiting                 // in the node's queue, not mined yet
+	TxMined                   // mined and succeeded
+	TxReverted                // mined, but the contract rejected it
+)
+
+// GetTxState looks up a transaction sent earlier, by its hash.
+func (b *Blockchain) GetTxState(ctx context.Context, hash ethcommon.Hash) (TxState, error) {
+	receipt, err := b.eth.TransactionReceipt(ctx, hash)
+	switch {
+	case err == nil && receipt.Status == types.ReceiptStatusSuccessful:
+		return TxMined, nil
+	case err == nil:
+		return TxReverted, nil
+	case !errors.Is(err, ethereum.NotFound):
+		return TxUnknown, err
+	}
+	// No receipt: not mined. The node may still have it in its queue.
+	_, isPending, err := b.eth.TransactionByHash(ctx, hash)
+	switch {
+	case errors.Is(err, ethereum.NotFound):
+		return TxUnknown, nil
+	case err != nil:
+		return TxUnknown, err
+	case isPending:
+		return TxWaiting, nil
+	}
+	// Mined between the two calls: the next check sees its receipt.
+	return TxWaiting, nil
 }

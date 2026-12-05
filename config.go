@@ -20,7 +20,7 @@ type Config struct {
 
 	PublicURL    string        // where clients reach the API; medal metadata URLs start with it
 	RevealWindow time.Duration // length of each round's reveal window, fixed at deployment
-	TxTimeout    time.Duration // how long to wait for a transaction to be mined
+	TxTimeout    time.Duration // how long a write may wait for the chain, mining included
 }
 
 func loadConfig() (Config, error) {

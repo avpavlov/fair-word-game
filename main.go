@@ -77,6 +77,8 @@ func run(log *slog.Logger) error {
 	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
 
 	roundService := services.NewRoundService(st, keystore, userService, chain, dep.ID, dep.WordGame)
+	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile)
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, log).Routes(),
@@ -115,5 +117,26 @@ func healthCheck(st *store.Store, chain *blockchain.Blockchain, dep services.Dep
 			"deployment": dep.ID,
 			"wordGame":   dep.WordGame.Hex(),
 		}, nil
+	}
+}
+
+// reconcile runs each reconciler every 10 seconds until ctx ends. A row is
+// looked at once its request must be over: after twice the time a request waits
+// for its transaction.
+func reconcile(ctx context.Context, txTimeout time.Duration, log *slog.Logger,
+	reconcilers ...func(ctx context.Context, olderThan time.Duration, log *slog.Logger) error) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			for _, reconcile := range reconcilers {
+				if err := reconcile(ctx, 2*txTimeout, log); err != nil {
+					log.Warn("reconcile", "err", err)
+				}
+			}
+		}
 	}
 }
