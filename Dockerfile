@@ -24,8 +24,11 @@ COPY --from=contracts /WordGame.abi.json /WordGame.bin ./internal/contract/
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -o /fair-word-game .
 
-# Run stage: just the binary, no shell, running as a non-root user.
-FROM gcr.io/distroless/static-debian12:nonroot
+# Run stage: Alpine, a small Linux with a package manager, for curl (the health
+# check). The service runs as a non-root user.
+FROM alpine:3.25
+RUN apk add --no-cache curl && adduser -D -H fwg
 COPY --from=build /fair-word-game /fair-word-game
+USER fwg
 EXPOSE 8080
 ENTRYPOINT ["/fair-word-game"]

@@ -76,6 +76,11 @@ services:
       postgres:
         condition: service_healthy
     restart: on-failure
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
 
 # The chain and the database live in volumes so they survive `make down`.
 # `make wipe-besu` deletes only the chain: the service must then cope with a
