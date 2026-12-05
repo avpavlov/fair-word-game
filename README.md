@@ -105,10 +105,9 @@ transaction itself, sending it with `eth_sendRawTransaction`.
 
 | Account            | Signs |
 |--------------------|---|
-| Deployer           | Deploying the contracts (once per deployment); no special rights afterwards |
+| Service            | Deploying the contracts (once per deployment), then `finalize` at the end of each round; no special rights (anyone may call `finalize`) |
 | Gamemaster         | Starting rounds and revealing their solutions |
 | One per player     | Committing and revealing guesses; transferring and burning their medals |
-| Any                | `finalize`, which anyone may call |
 
 A user's API key and their Ethereum private key are different things: the API key
 only tells the service who is calling; the private key never leaves the service.
@@ -118,7 +117,8 @@ only tells the service who is calling; the private key never leaves the service.
 
 You need Go and Docker. Foundry runs from its Docker image, so it doesn't need
 installing. Clone with `git clone --recurse-submodules` (OpenZeppelin and forge-std
-are submodules).
+are submodules). The service embeds the compiled contracts, so use `make` rather
+than a plain `go build`: it compiles the contracts first (`make contracts`).
 
 ```
 make test   # Go tests and the contract tests (forge test)
@@ -128,7 +128,9 @@ make wipe-besu   # stop and delete the chain only, as if the chain was reset
 make wipe-all    # stop and delete the chain and the database
 ```
 
-`GET /health` checks that the service can reach Postgres and the chain.
+`GET /health` checks that the service can reach Postgres and the chain, and shows
+the deployed WordGame contract. The service deploys it on first start, and again
+after the chain is wiped (try `make wipe-besu`, then `make up`).
 
 Register a player (the API key in the answer is shown only once):
 
@@ -145,8 +147,11 @@ Settings (environment variables; `docker-compose.yml` has development values):
 | `MASTER_KEY` | 32 bytes as hex; encrypts every private key in the database |
 | `GAMEMASTER_API_KEY` | the gamemaster's API key, at least 32 characters |
 | `HTTP_ADDR` | where the API listens, default `:8080` |
+| `PUBLIC_URL` | where clients reach the API, default `http://localhost:8080`; medal metadata URLs start with it |
+| `REVEAL_WINDOW` | length of each round's reveal window, default `60s`; fixed at deployment |
+| `TX_TIMEOUT` | how long to wait for a transaction to be mined, default `30s` |
 
 ## Status
 
-Work in progress: the local stack, the contract tests and player registration
-work. Rounds and guesses come next.
+Work in progress: the local stack, the contract tests, player registration and
+contract deployment work. Rounds and guesses come next.

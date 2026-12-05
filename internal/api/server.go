@@ -9,6 +9,7 @@ import (
 
 	"github.com/ethereum/go-ethereum/ethclient"
 
+	"github.com/avpavlov/fair-word-game/internal/deploy"
 	"github.com/avpavlov/fair-word-game/internal/store"
 	"github.com/avpavlov/fair-word-game/internal/users"
 )
@@ -16,12 +17,13 @@ import (
 type Server struct {
 	store *store.Store
 	eth   *ethclient.Client
+	dep   deploy.Deployment
 	users *users.Service
 	log   *slog.Logger
 }
 
-func NewServer(st *store.Store, eth *ethclient.Client, users *users.Service, log *slog.Logger) *Server {
-	return &Server{store: st, eth: eth, users: users, log: log}
+func NewServer(st *store.Store, eth *ethclient.Client, dep deploy.Deployment, users *users.Service, log *slog.Logger) *Server {
+	return &Server{store: st, eth: eth, dep: dep, users: users, log: log}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -31,8 +33,9 @@ func (s *Server) Routes() http.Handler {
 	return mux
 }
 
-// health reports whether Postgres and the chain can be reached. It is for
-// Docker and load balancers, so it is not part of the OpenAPI definition.
+// health reports whether Postgres and the chain can be reached, and which
+// deployment of the contracts is in use. It is for operators, Docker and load
+// balancers, so it is not part of the OpenAPI definition.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
@@ -48,5 +51,10 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "chain unreachable")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "chainId": chainID})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"chainId":    chainID,
+		"deployment": s.dep.ID,
+		"wordGame":   s.dep.WordGame.Hex(),
+	})
 }

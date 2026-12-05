@@ -11,6 +11,7 @@ import (
 	"crypto/cipher"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"errors"
 	"fmt"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
@@ -39,7 +40,7 @@ func New(masterKey []byte) (*Keystore, error) {
 
 // seal encrypts plaintext. The result is nonce || ciphertext.
 //
-// label is authenticated but not encrypted: decrypting needs the same label.
+// label is authenticated but not encrypted: open must be given the same label.
 // We pass what the secret belongs to (the account address), so a ciphertext
 // copied onto another database row fails to decrypt instead of silently working.
 func (k *Keystore) seal(plaintext []byte, label string) []byte {
@@ -63,4 +64,26 @@ func NewAccount() (*ecdsa.PrivateKey, ethcommon.Address, error) {
 // SealKey encrypts a private key, bound to its address.
 func (k *Keystore) SealKey(key *ecdsa.PrivateKey) []byte {
 	return k.seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
+}
+
+// open decrypts what seal produced.
+func (k *Keystore) open(sealed []byte, label string) ([]byte, error) {
+	n := k.aead.NonceSize()
+	if len(sealed) < n {
+		return nil, errors.New("sealed data too short")
+	}
+	plaintext, err := k.aead.Open(nil, sealed[:n], sealed[n:], []byte(label))
+	if err != nil {
+		return nil, errors.New("cannot decrypt: wrong master key or tampered data")
+	}
+	return plaintext, nil
+}
+
+// OpenKey decrypts a private key sealed for address. The key stays in memory only.
+func (k *Keystore) OpenKey(sealed []byte, address ethcommon.Address) (*ecdsa.PrivateKey, error) {
+	raw, err := k.open(sealed, address.Hex())
+	if err != nil {
+		return nil, err
+	}
+	return crypto.ToECDSA(raw)
 }

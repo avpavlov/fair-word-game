@@ -1,12 +1,28 @@
-# Build stage: compile a static Go binary.
+# Contracts stage: compile the Solidity contracts, keep the ABI and bytecode the
+# service embeds. Same files as a local build, so the bytecode is the same too.
+FROM ghcr.io/foundry-rs/foundry:stable AS contracts
+USER root
+WORKDIR /src
+COPY foundry.toml ./
+COPY contracts ./contracts
+COPY lib ./lib
+# The cache keeps the downloaded Solidity compiler between builds.
+RUN --mount=type=cache,target=/root/.svm \
+    forge build && \
+    forge inspect WordGame abi --json > /WordGame.abi.json && \
+    forge inspect WordGame bytecode > /WordGame.bin
+
+# Build stage: compile a static Go binary, with the contract embedded.
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY main.go ./
 COPY internal ./internal
+COPY --from=contracts /WordGame.abi.json /WordGame.bin ./internal/contract/
 # The caches survive between builds, so only changed packages are recompiled.
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build     CGO_ENABLED=0 go build -trimpath -o /fair-word-game .
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 go build -trimpath -o /fair-word-game .
 
 # Run stage: just the binary, no shell, running as a non-root user.
 FROM gcr.io/distroless/static-debian12:nonroot

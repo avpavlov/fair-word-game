@@ -5,3 +5,6 @@ out/
 cache/
 # Go build output
 bin/
+# Compiled contract, embedded by the Go service (make contracts)
+internal/contract/WordGame.abi.json
+internal/contract/WordGame.bin

@@ -14,7 +14,9 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 
 	"github.com/avpavlov/fair-word-game/internal/api"
+	"github.com/avpavlov/fair-word-game/internal/chain"
 	"github.com/avpavlov/fair-word-game/internal/config"
+	"github.com/avpavlov/fair-word-game/internal/deploy"
 	"github.com/avpavlov/fair-word-game/internal/keystore"
 	"github.com/avpavlov/fair-word-game/internal/store"
 	"github.com/avpavlov/fair-word-game/internal/users"
@@ -65,9 +67,26 @@ func run(log *slog.Logger) error {
 	}
 	defer eth.Close()
 
+	// The contracts: deployed by the service account on first start, and again
+	// after the chain is wiped.
+	sender, err := chain.NewSender(ctx, st, eth, cfg.TxTimeout)
+	if err != nil {
+		return err
+	}
+	serviceKey, err := deploy.GetOrCreateServiceKey(ctx, st, ks)
+	if err != nil {
+		return err
+	}
+	dep, err := deploy.GetOrCreateDeployment(ctx, st, eth, sender, serviceKey,
+		cfg.PublicURL+"/metadata/", uint64(cfg.RevealWindow.Seconds()))
+	if err != nil {
+		return err
+	}
+	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(st, eth, userService, log).Routes(),
+		Handler:           api.NewServer(st, eth, dep, userService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {

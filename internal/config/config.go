@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"time"
 )
 
 type Config struct {
@@ -16,6 +17,10 @@ type Config struct {
 	MasterKey []byte
 	// GamemasterAPIKey is the gamemaster's API key, chosen by the operator.
 	GamemasterAPIKey string
+
+	PublicURL    string        // where clients reach the API; medal metadata URLs start with it
+	RevealWindow time.Duration // length of each round's reveal window, fixed at deployment
+	TxTimeout    time.Duration // how long to wait for a transaction to be mined
 }
 
 func Load() (Config, error) {
@@ -41,7 +46,24 @@ func Load() (Config, error) {
 	if len(c.GamemasterAPIKey) < 32 {
 		return c, fmt.Errorf("GAMEMASTER_API_KEY must be at least 32 characters")
 	}
+
+	c.PublicURL = getenv("PUBLIC_URL", "http://localhost:8080")
+	if c.RevealWindow, err = getDuration("REVEAL_WINDOW", "60s"); err != nil {
+		return c, err
+	}
+	if c.TxTimeout, err = getDuration("TX_TIMEOUT", "30s"); err != nil {
+		return c, err
+	}
 	return c, nil
+}
+
+// getDuration reads a duration such as "60s" or "2m".
+func getDuration(name, fallback string) (time.Duration, error) {
+	d, err := time.ParseDuration(getenv(name, fallback))
+	if err != nil || d < time.Second {
+		return 0, fmt.Errorf("%s must be a duration of at least 1s, e.g. %s", name, fallback)
+	}
+	return d, nil
 }
 
 func getenv(name, fallback string) string {

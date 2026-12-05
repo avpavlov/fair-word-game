@@ -8,16 +8,21 @@ FORGE := docker run --rm --user 0 -e HOME=/root -v "$(ROOT):/work" -w /work \
 
 .PHONY: build test contracts up down wipe-besu wipe-all logs
 
-build:
+# Go embeds the compiled contract, so build and test compile the contracts first.
+build: contracts
 	go build -o bin/fair-word-game .
 
-test:
+test: contracts
 	go vet ./...
 	go test ./...
 	$(FORGE) test
 
+# Compiles the contracts and copies what the service needs (ABI and bytecode)
+# next to the Go code that embeds them. The Docker build does the same itself.
 contracts:
 	$(FORGE) build
+	$(FORGE) inspect WordGame abi --json > internal/contract/WordGame.abi.json
+	$(FORGE) inspect WordGame bytecode > internal/contract/WordGame.bin
 
 up:
 	docker compose up -d --build --wait
