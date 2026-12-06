@@ -20,12 +20,13 @@ type Server struct {
 	users   *services.UserService
 	rounds  *services.RoundService
 	guesses *services.GuessService
+	medals  *services.MedalService
 	log     *slog.Logger
 }
 
 func NewServer(check HealthCheck, users *services.UserService, rounds *services.RoundService,
-	guesses *services.GuessService, log *slog.Logger) *Server {
-	return &Server{check: check, users: users, rounds: rounds, guesses: guesses, log: log}
+	guesses *services.GuessService, medals *services.MedalService, log *slog.Logger) *Server {
+	return &Server{check: check, users: users, rounds: rounds, guesses: guesses, medals: medals, log: log}
 }
 
 func (s *Server) Routes() http.Handler {
@@ -36,6 +37,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /rounds", s.listOpenRounds)
 	mux.HandleFunc("GET /rounds/{roundId}", s.getRound)
 	mux.HandleFunc("POST /rounds/{roundId}/guesses", s.authenticate(services.RolePlayer, s.commitGuess))
+	mux.HandleFunc("GET /medals", s.authenticate(services.RolePlayer, s.listMedals))
 	return mux
 }
 

@@ -156,6 +156,12 @@ paths:
                   $ref: "#/components/schemas/Medal"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: Not a player
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /medals/{tokenId}/transfer:
     parameters:

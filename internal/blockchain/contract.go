@@ -3,10 +3,13 @@ package blockchain
 import (
 	"bytes"
 	_ "embed"
+	"errors"
+	"math/big"
 	"strings"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	ethcommon "github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
@@ -76,6 +79,49 @@ func SolutionRevealData(roundID uint64, word string, salt [32]byte) ([]byte, err
 // GuessRevealData is the data of a transaction calling WordGame.revealGuess.
 func GuessRevealData(roundID uint64, word string, salt [32]byte) ([]byte, error) {
 	return wordGameABI.Pack("revealGuess", roundID, word, salt)
+}
+
+// RoundFinalizationData is the data of a transaction calling WordGame.finalize.
+func RoundFinalizationData(roundID uint64) ([]byte, error) {
+	return wordGameABI.Pack("finalize", roundID)
+}
+
+// MedalAwarded is a WordGame.MedalAwarded event: a medal minted when a round
+// was finalized.
+type MedalAwarded struct {
+	Rank    uint8 // 1 = gold, 2 = silver, 3 = bronze
+	Player  ethcommon.Address
+	TokenID uint64
+}
+
+var medalAwardedEvent = wordGameABI.Events["MedalAwarded"]
+
+// decodeMedalAwarded reads a MedalAwarded event from its log.
+func decodeMedalAwarded(log types.Log) (MedalAwarded, error) {
+	// Parsed from
+	//	event MedalAwarded(uint64 indexed roundId, uint8 indexed rank, address indexed player, uint256 tokenId);
+	// see contracts/WordGame.sol
+	if len(log.Topics) != 4 {
+		return MedalAwarded{}, errors.New("not a MedalAwarded event")
+	}
+	eventID, rankTopic, playerTopic := log.Topics[0], log.Topics[2], log.Topics[3]
+	if eventID != medalAwardedEvent.ID {
+		return MedalAwarded{}, errors.New("not a MedalAwarded event")
+	}
+	// The argument not indexed, tokenId, is ABI-encoded in the log's data.
+	values, err := medalAwardedEvent.Inputs.NonIndexed().Unpack(log.Data)
+	if err != nil {
+		return MedalAwarded{}, err
+	}
+	tokenID, ok := values[0].(*big.Int)
+	if !ok {
+		return MedalAwarded{}, errors.New("MedalAwarded: token id is not a number")
+	}
+	return MedalAwarded{
+		Rank:    uint8(rankTopic.Big().Uint64()),
+		Player:  ethcommon.BytesToAddress(playerTopic.Bytes()),
+		TokenID: tokenID.Uint64(),
+	}, nil
 }
 
 // DecodeError reads the error WordGame rejected a transaction with. data is a

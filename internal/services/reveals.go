@@ -2,9 +2,6 @@ package services
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"errors"
-	"fmt"
 	"log/slog"
 	"sync"
 	"time"
@@ -16,17 +13,15 @@ import (
 	"github.com/avpavlov/fair-word-game/internal/store"
 )
 
-// revealDelay is how long after a round's deadline its solution is revealed:
-// the block that mines the reveal must be past the deadline.
-const revealDelay = 3 * time.Second
-
 // RevealService reveals, after each round's deadline, its solution with the
 // gamemaster's key, then every guess in it with each player's key. The contract
 // compares them and ranks the correct guesses.
 //
 // Every instance runs it, without a lock. Two instances may send the same
 // reveal: the contract rejects the second as already revealed, which counts as
-// done. A pass that stopped half-way is finished by the next one the same way.
+// done (or, if both passed the estimate, rejects it when mined, without a
+// reason, and the next pass finds it done). A pass that stopped half-way is
+// finished by the next one the same way.
 type RevealService struct {
 	store        *store.Store
 	keystore     *keystore.Keystore
@@ -49,7 +44,7 @@ func NewRevealService(st *store.Store, keystore *keystore.Keystore, us *UserServ
 // reveal is logged and tried again by the next pass.
 func (s *RevealService) Reveal(ctx context.Context, log *slog.Logger) error {
 	now := time.Now()
-	rounds, err := s.store.GetRoundsToReveal(ctx, s.deploymentID, now.Add(-s.revealWindow), now.Add(-revealDelay))
+	rounds, err := s.store.GetRoundsToReveal(ctx, s.deploymentID, now.Add(-s.revealWindow), now.Add(-deadlineMargin))
 	if err != nil {
 		return err
 	}
@@ -96,7 +91,8 @@ func (s *RevealService) revealSolution(ctx context.Context, r store.Round) error
 	if err != nil {
 		return err
 	}
-	if rejectedBy, err := s.send(ctx, key, data); err != nil && rejectedBy != "SolutionAlreadyRevealed" {
+	_, err = s.blockchain.Send(ctx, key, &s.wordGame, data, nil)
+	if err != nil && blockchain.RejectedBy(err) != "SolutionAlreadyRevealed" {
 		return err
 	}
 	return s.store.UpdateRoundStatus(ctx, r.ID, store.RoundRevealed, r.TxHash)
@@ -117,26 +113,12 @@ func (s *RevealService) revealGuess(ctx context.Context, g store.Guess) (bool, e
 	if err != nil {
 		return false, err
 	}
-	rejectedBy, err := s.send(ctx, key, data)
-	switch {
+	_, err = s.blockchain.Send(ctx, key, &s.wordGame, data, nil)
+	switch rejectedBy := blockchain.RejectedBy(err); {
 	case rejectedBy == "GuessNotCommitted":
 		return false, nil
 	case err != nil && rejectedBy != "GuessAlreadyRevealed":
 		return false, err
 	}
 	return true, s.store.UpdateGuessStatus(ctx, g.RoundID, g.Username, store.GuessRevealed, g.TxHash)
-}
-
-// send sends a reveal and waits until it is mined. If the contract rejects it
-// before it is sent, rejectedBy is the contract error's name, e.g.
-// "GuessAlreadyRevealed". Rejected only when mined, it has no name: most likely
-// another instance revealed the same thing first, and the next pass sees it.
-func (s *RevealService) send(ctx context.Context, key *ecdsa.PrivateKey, data []byte) (rejectedBy string, err error) {
-	_, err = s.blockchain.Send(ctx, key, &s.wordGame, data, nil)
-	var revert *blockchain.RevertError
-	if errors.As(err, &revert) && len(revert.Data) > 0 {
-		rejectedBy, _ = blockchain.DecodeError(revert.Data)
-		return rejectedBy, fmt.Errorf("%w: %s", err, rejectedBy)
-	}
-	return "", err
 }

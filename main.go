@@ -76,15 +76,16 @@ func run(log *slog.Logger) error {
 	}
 	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
 
-	roundService := services.NewRoundService(st, keystore, userService, chain, dep.ID, dep.WordGame)
+	roundService := services.NewRoundService(st, keystore, userService, chain, serviceKey, dep.ID, dep.WordGame, cfg.RevealWindow)
 	guessService := services.NewGuessService(st, keystore, userService, roundService, chain, dep.WordGame)
 	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile, guessService.Reconcile)
 	revealService := services.NewRevealService(st, keystore, userService, chain, dep.ID, dep.WordGame, cfg.RevealWindow)
-	go reveal(ctx, log, revealService)
+	go revealAndFinalize(ctx, log, revealService, roundService)
+	medalService := services.NewMedalService(st, dep.ID)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, guessService, log).Routes(),
+		Handler:           api.NewServer(healthCheck(st, chain, dep, log), userService, roundService, guessService, medalService, log).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	go func() {
@@ -144,9 +145,10 @@ func reconcile(ctx context.Context, txTimeout time.Duration, log *slog.Logger,
 	}
 }
 
-// reveal runs a reveal pass every 2 seconds (a block) until ctx ends. The wait
-// starts after a pass ends, so passes never overlap.
-func reveal(ctx context.Context, log *slog.Logger, revealService *services.RevealService) {
+// revealAndFinalize runs, every 2 seconds (a block) until ctx ends, a reveal pass
+// and then a finalize pass. The wait starts after a pass ends, so passes never
+// overlap.
+func revealAndFinalize(ctx context.Context, log *slog.Logger, revealService *services.RevealService, roundService *services.RoundService) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -155,6 +157,9 @@ func reveal(ctx context.Context, log *slog.Logger, revealService *services.Revea
 		}
 		if err := revealService.Reveal(ctx, log); err != nil {
 			log.Warn("reveal", "err", err)
+		}
+		if err := roundService.Finalize(ctx, log); err != nil {
+			log.Warn("finalize", "err", err)
 		}
 	}
 }

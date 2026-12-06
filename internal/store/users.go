@@ -54,6 +54,11 @@ func (s *Store) GetUser(ctx context.Context, username string) (User, error) {
 	return s.getUser(ctx, `username = $1`, username)
 }
 
+// GetUserByAddress returns the user with this Ethereum address, or ErrNotFound.
+func (s *Store) GetUserByAddress(ctx context.Context, address string) (User, error) {
+	return s.getUser(ctx, `address = $1`, address)
+}
+
 // GetUserByAPIKeyHash returns the user with this API key hash, or ErrNotFound.
 func (s *Store) GetUserByAPIKeyHash(ctx context.Context, apiKeyHash []byte) (User, error) {
 	return s.getUser(ctx, `api_key_hash = $1`, apiKeyHash)

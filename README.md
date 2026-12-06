@@ -141,6 +141,7 @@ make wipe-all    # stop and delete the chain and the database
 ./cli.sh rounds                  # the rounds open for guesses
 ./cli.sh round 1                 # one round
 ./cli.sh guess alice 1 SLATE     # as player alice: guess in round 1; only its hash goes on chain
+./cli.sh medals alice            # as player alice: the medals alice holds
 ./cli.sh dump-game               # what the chain holds for the deployed game, read with Foundry's cast
 ./cli.sh clocks                  # Besu's clock and this machine's; they should match to the second
 ```
@@ -158,6 +159,18 @@ After a round's deadline the service reveals its solution, then every guess in
 it, during the reveal window: every instance checks for due reveals every 2
 seconds. `./cli.sh dump-game` shows them (`solutionRevealed`, and each guess's
 `revealed`).
+
+When the reveal window ends (`REVEAL_WINDOW` after the deadline), the service
+finalizes the round: the first three correct guesses get their medals, and
+`./cli.sh medals alice` lists alice's. `dump-game` shows each round's medals and
+who holds them on chain.
+
+A round whose solution was not revealed in the window is voided, without medals.
+The service reveals it a few seconds after the deadline, so this happens only if
+no instance could send it during the whole window: none was running, Besu or
+Postgres was down, or the solution could not be decrypted (`MASTER_KEY`
+changed). After the window the contract refuses reveals, so the round can only
+be voided: a gamemaster can't reveal late, at a moment that suits them.
 
 Settings (environment variables; `docker-compose.yml` has development values):
 
@@ -194,9 +207,23 @@ Found in testing and left as they are, to keep the project small.
 - **`REVEAL_WINDOW` must not change without a chain wipe.** The contract keeps the
   window it was deployed with, but the service times reveals with the setting.
   *Fix:* read `revealWindow()` from the contract at startup.
+- **The service shows only its own players.** The game is the contract, open to
+  anyone who can reach Besu; the service makes it easier to take part. An
+  unregistered player who talks to the chain directly can take a podium place
+  and get its medal, but neither is visible through the service. A medal moved
+  outside the API (it takes the player's key, which only the service holds)
+  keeps its old holder in `GET /medals`. *Fix:* store medals by address, or let
+  only registered players guess (a contract change); follow the Medals
+  contract's `Transfer` events.
+- **Medals of a round finalized long before are missed.** The service looks for
+  a round's medals only in the last 5000 blocks (about 2.8 hours), the most Besu
+  searches at once. If the round was finalized outside the service, or by an
+  instance that crashed before storing them, and no instance runs for that long,
+  the round is stored as finalized without medals. *Fix:* read the contract's
+  `winners` mapping instead of its events.
 
 ## Status
 
 Work in progress: the local stack, the contract tests, player registration,
-contract deployment, starting rounds, guessing and revealing work. Finalizing
-and medals come next.
+contract deployment, starting rounds, guessing, revealing, finalizing and
+medals work. Transferring and burning medals come next.
