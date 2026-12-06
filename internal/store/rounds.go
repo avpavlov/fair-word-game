@@ -11,11 +11,12 @@ import (
 // Round statuses: a round is stored as pending before its transaction is sent,
 // gets the transaction's hash just before it is sent, and becomes started once
 // the transaction is mined. After the deadline, it becomes revealed once its
-// solution is revealed on chain.
+// solution is revealed on chain, and after the reveal window, finalized.
 const (
-	RoundPending  = "pending"
-	RoundStarted  = "started"
-	RoundRevealed = "revealed"
+	RoundPending   = "pending"
+	RoundStarted   = "started"
+	RoundRevealed  = "revealed"
+	RoundFinalized = "finalized"
 )
 
 // Round is a row of the rounds table.
@@ -99,6 +100,18 @@ func (s *Store) GetRoundsToReveal(ctx context.Context, deploymentID int64, deadl
 	rows, err := s.pool.Query(ctx,
 		selectRounds+` WHERE deployment_id = $1 AND status IN ($2, $3) AND deadline > $4 AND deadline < $5 ORDER BY id`,
 		deploymentID, RoundStarted, RoundRevealed, deadlineAfter, deadlineBefore)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, scanRound)
+}
+
+// GetRoundsToFinalize returns the rounds of the given deployment that are
+// started or revealed, with a deadline before deadlineBefore.
+func (s *Store) GetRoundsToFinalize(ctx context.Context, deploymentID int64, deadlineBefore time.Time) ([]Round, error) {
+	rows, err := s.pool.Query(ctx,
+		selectRounds+` WHERE deployment_id = $1 AND status IN ($2, $3) AND deadline < $4 ORDER BY id`,
+		deploymentID, RoundStarted, RoundRevealed, deadlineBefore)
 	if err != nil {
 		return nil, err
 	}

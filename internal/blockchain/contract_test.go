@@ -2,9 +2,11 @@ package blockchain
 
 import (
 	"bytes"
+	"math/big"
 	"testing"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 )
 
 // The expected hash was computed with Foundry, independently of this code:
@@ -78,5 +80,47 @@ func TestRevealData(t *testing.T) {
 	want = ethcommon.FromHex("0xda3706e9" + tail + "736c617465000000000000000000000000000000000000000000000000000000")
 	if !bytes.Equal(guess, want) {
 		t.Fatalf("revealGuess: got %x, want %x", guess, want)
+	}
+}
+
+// Computed with Foundry: cast calldata "finalize(uint64)" 12
+func TestRoundFinalizationData(t *testing.T) {
+	got, err := RoundFinalizationData(12)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ethcommon.FromHex("0x359bc19e000000000000000000000000000000000000000000000000000000000000000c")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("got %x, want %x", got, want)
+	}
+}
+
+// A MedalAwarded log for round 12, rank 2 (silver), player 0x1111...11 and token
+// 122. The event id was computed with Foundry:
+//
+//	cast keccak "MedalAwarded(uint64,uint8,address,uint256)"
+func TestDecodeMedalAwarded(t *testing.T) {
+	player := ethcommon.HexToAddress("0x1111111111111111111111111111111111111111")
+	log := types.Log{
+		Topics: []ethcommon.Hash{
+			ethcommon.HexToHash("0xa8a85d371cc00985c7331737e827304b1afdd3eea184b91c0fb9040396243668"),
+			ethcommon.BigToHash(big.NewInt(12)),
+			ethcommon.BigToHash(big.NewInt(2)),
+			ethcommon.BytesToHash(player.Bytes()),
+		},
+		Data: ethcommon.BigToHash(big.NewInt(122)).Bytes(),
+	}
+	got, err := decodeMedalAwarded(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := MedalAwarded{Rank: 2, Player: player, TokenID: 122}
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	log.Topics[0] = ethcommon.Hash{}
+	if _, err := decodeMedalAwarded(log); err == nil {
+		t.Fatal("another event must not decode as MedalAwarded")
 	}
 }

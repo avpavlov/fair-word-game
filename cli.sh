@@ -7,6 +7,7 @@
 #   ./cli.sh rounds                  # the rounds open for guesses
 #   ./cli.sh round 1                 # one round
 #   ./cli.sh guess alice 1 SLATE     # as player alice (key from .keys/alice): guess in round 1
+#   ./cli.sh medals alice            # as player alice: the medals alice holds
 #   ./cli.sh dump-game               # what the chain holds for the deployed game, as JSON
 #   ./cli.sh clocks                  # Besu's clock and this machine's, to spot a drifting VM clock
 #
@@ -22,7 +23,7 @@ API_URL=${API_URL:-http://localhost:8080}
 GAMEMASTER_API_KEY=${GAMEMASTER_API_KEY:-dev-gamemaster-key-0123456789abcdef}
 
 usage() {
-	sed -n '4,11s/^#   //p' "$0"
+	sed -n '4,12s/^#   //p' "$0"
 	exit 1
 }
 
@@ -73,10 +74,27 @@ FIELDS
        {\"player\": \"$player\", \"guessCommit\": $guessCommit, \"seq\": $seq, \"revealed\": $guessRevealed}"
 	done
 
+	# The round's medals, from its MedalAwarded events, and who holds each now.
+	# Each log gives its topics then its data: the event's id, the round id, the
+	# rank, the winner (the three indexed arguments), then the token id.
+	awarded=""
+	for log in $(cast logs --address "$WORDGAME" --from-block 0 			'MedalAwarded(uint64 indexed,uint8 indexed,address indexed,uint256)' "$id" $rpc --json |
+			grep -o '"topics":\[[^]]*\],"data":"0x[0-9a-f]*"' | tr -d '"[]' | sed 's/topics://; s/data://'); do
+		IFS=, read -r _eventId _roundId rank winner tokenId <<FIELDS
+$log
+FIELDS
+		tokenId=$(cast to-dec "$tokenId")
+		holder=$(read_contract "$medals" 'ownerOf(uint256)(address)' "$tokenId" 2>/dev/null || echo burned)
+		awarded="$awarded${awarded:+,}
+       {\"tokenId\": $tokenId, \"rank\": $(cast to-dec "$rank"), \"winner\": \"$(cast parse-bytes32-address "$winner")\", \"holder\": \"$holder\"}"
+	done
+
 	rounds="$rounds${rounds:+,}
     {\"id\": $id, \"gamemaster\": $gamemaster, \"solutionCommit\": $commit, \"solutionHash\": $solution,
      \"deadline\": $deadline, \"revealDeadline\": $reveal, \"solutionRevealed\": $revealed, \"finalized\": $finalized,
      \"guesses\": [$guesses${guesses:+
+     }],
+     \"medals\": [$awarded${awarded:+
      }]}"
 done
 
@@ -132,6 +150,11 @@ guess)
 	[ $# -eq 4 ] || usage
 	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
 	call POST "/rounds/$3/guesses" "{\"word\":\"$4\"}" "$(cat ".keys/$2")"
+	;;
+medals)
+	[ $# -eq 2 ] || usage
+	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
+	call GET /medals "" "$(cat ".keys/$2")"
 	;;
 clocks)
 	# Both in UTC, so they compare whatever the time zones. Besu's is read

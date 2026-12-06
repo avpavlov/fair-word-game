@@ -218,3 +218,39 @@ func (b *Blockchain) GetTxState(ctx context.Context, hash ethcommon.Hash) (TxSta
 	// Mined between the two calls: the next check sees its receipt.
 	return TxWaiting, nil
 }
+
+// maxLogsRange is the most blocks Besu searches for logs in one request (its
+// --rpc-max-logs-range, default 5000); it refuses a wider range.
+const maxLogsRange = 5000
+
+// GetAwardedMedals returns the medals minted when round roundID of wordGame was
+// finalized, read from its MedalAwarded events in the last maxLogsRange blocks;
+// none if it was voided, is not finalized yet, or was finalized longer ago.
+func (b *Blockchain) GetAwardedMedals(ctx context.Context, wordGame ethcommon.Address, roundID uint64) ([]MedalAwarded, error) {
+	latest, err := b.eth.BlockNumber(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from := uint64(0)
+	if latest >= maxLogsRange {
+		from = latest - maxLogsRange + 1
+	}
+	logs, err := b.eth.FilterLogs(ctx, ethereum.FilterQuery{
+		FromBlock: new(big.Int).SetUint64(from),
+		ToBlock:   new(big.Int).SetUint64(latest),
+		Addresses: []ethcommon.Address{wordGame},
+		// Topics to match, by position: topic 0 is the event's id, topic 1 its
+		// first indexed argument, the round id. Later topics match anything.
+		Topics: [][]ethcommon.Hash{{medalAwardedEvent.ID}, {ethcommon.BigToHash(new(big.Int).SetUint64(roundID))}},
+	})
+	if err != nil {
+		return nil, err
+	}
+	medals := make([]MedalAwarded, len(logs))
+	for i, log := range logs {
+		if medals[i], err = decodeMedalAwarded(log); err != nil {
+			return nil, err
+		}
+	}
+	return medals, nil
+}
