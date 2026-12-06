@@ -84,7 +84,7 @@ func (s *GuessService) CommitGuess(ctx context.Context, player User, roundID int
 	if err != nil {
 		return err
 	}
-	data, err := blockchain.CommitGuessData(uint64(roundID), commit)
+	data, err := blockchain.GuessCommitData(uint64(roundID), commit)
 	if err != nil {
 		return err
 	}

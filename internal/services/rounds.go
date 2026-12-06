@@ -76,7 +76,7 @@ func (s *RoundService) StartRound(ctx context.Context, gamemaster User, solution
 		return Round{}, err
 	}
 	deadline := time.Now().Add(time.Duration(seconds) * time.Second).Truncate(time.Second)
-	data, err := blockchain.StartRoundData(uint64(id), commit, uint64(deadline.Unix()))
+	data, err := blockchain.RoundStartData(uint64(id), commit, uint64(deadline.Unix()))
 	if err != nil {
 		return Round{}, err
 	}

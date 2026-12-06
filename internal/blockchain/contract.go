@@ -45,8 +45,8 @@ func SolutionCommitment(word string, salt [32]byte, roundID uint64) ([32]byte, e
 	return crypto.Keccak256Hash(encoded), nil
 }
 
-// StartRoundData is the data of a transaction calling WordGame.startRound.
-func StartRoundData(roundID uint64, solutionCommit [32]byte, deadline uint64) ([]byte, error) {
+// RoundStartData is the data of a transaction calling WordGame.startRound.
+func RoundStartData(roundID uint64, solutionCommit [32]byte, deadline uint64) ([]byte, error) {
 	return wordGameABI.Pack("startRound", roundID, solutionCommit, deadline)
 }
 
@@ -63,8 +63,8 @@ func GuessCommitment(word string, salt [32]byte, roundID uint64, player ethcommo
 	return crypto.Keccak256Hash(encoded), nil
 }
 
-// CommitGuessData is the data of a transaction calling WordGame.commitGuess.
-func CommitGuessData(roundID uint64, guessCommit [32]byte) ([]byte, error) {
+// GuessCommitData is the data of a transaction calling WordGame.commitGuess.
+func GuessCommitData(roundID uint64, guessCommit [32]byte) ([]byte, error) {
 	return wordGameABI.Pack("commitGuess", roundID, guessCommit)
 }
 
