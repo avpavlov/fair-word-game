@@ -36,6 +36,10 @@ guarantees that:
   after the reveal.
 - **Guesses in the same block are ranked in the order the validator chose.** On this
   chain the operator runs the validators, so they could reorder them.
+- **The gamemaster can leave players almost no time to reveal.** Players can
+  reveal only after the solution and before the same reveal deadline, so a
+  gamemaster who reveals in the window's last seconds makes them miss it. This
+  service reveals right after the deadline, but the contract doesn't require it.
 
 ## The smart contracts
 
@@ -165,7 +169,7 @@ Settings (environment variables; `docker-compose.yml` has development values):
 | `GAMEMASTER_API_KEY` | the gamemaster's API key, at least 32 characters |
 | `HTTP_ADDR` | where the API listens, default `:8080` |
 | `PUBLIC_URL` | where clients reach the API, default `http://localhost:8080`; medal metadata URLs start with it |
-| `REVEAL_WINDOW` | length of each round's reveal window, default `60s`; fixed at deployment |
+| `REVEAL_WINDOW` | length of each round's reveal window, default `2m`; fixed at deployment |
 | `TX_TIMEOUT` | how long a write may wait for the chain, mining included, default `30s` |
 
 # Known limitations

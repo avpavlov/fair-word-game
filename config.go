@@ -48,7 +48,7 @@ func loadConfig() (Config, error) {
 	}
 
 	c.PublicURL = getenv("PUBLIC_URL", "http://localhost:8080")
-	if c.RevealWindow, err = getDuration("REVEAL_WINDOW", "60s"); err != nil {
+	if c.RevealWindow, err = getDuration("REVEAL_WINDOW", "2m"); err != nil {
 		return c, err
 	}
 	if c.TxTimeout, err = getDuration("TX_TIMEOUT", "30s"); err != nil {
