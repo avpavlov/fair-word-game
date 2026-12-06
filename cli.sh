@@ -56,9 +56,28 @@ for topic in $(cast logs --address "$WORDGAME" --from-block 0 \
 	IFS=, read -r gamemaster commit solution deadline reveal revealed finalized <<FIELDS
 $fields
 FIELDS
+
+	# The round's guesses, found the same way through their GuessCommitted events,
+	# filtered by round id: the player is the event's third topic.
+	guesses=""
+	for topic in $(cast logs --address "$WORDGAME" --from-block 0 \
+			'GuessCommitted(uint64 indexed,address indexed,uint64)' "$id" $rpc --json |
+			grep -o '"topics":\["0x[0-9a-f]*","0x[0-9a-f]*","0x[0-9a-f]*"' | sed 's/.*","//; s/"$//'); do
+		player=$(cast parse-bytes32-address "$topic")
+		fields=$(read_contract "$WORDGAME" 'commits(uint64,address)(bytes32,uint64,bool)' \
+			"$id" "$player" --json | tr -d ' \n[]')
+		IFS=, read -r guessCommit seq guessRevealed <<FIELDS
+$fields
+FIELDS
+		guesses="$guesses${guesses:+,}
+       {\"player\": \"$player\", \"guessCommit\": $guessCommit, \"seq\": $seq, \"revealed\": $guessRevealed}"
+	done
+
 	rounds="$rounds${rounds:+,}
     {\"id\": $id, \"gamemaster\": $gamemaster, \"solutionCommit\": $commit, \"solutionHash\": $solution,
-     \"deadline\": $deadline, \"revealDeadline\": $reveal, \"solutionRevealed\": $revealed, \"finalized\": $finalized}"
+     \"deadline\": $deadline, \"revealDeadline\": $reveal, \"solutionRevealed\": $revealed, \"finalized\": $finalized,
+     \"guesses\": [$guesses${guesses:+
+     }]}"
 done
 
 cat <<JSON
