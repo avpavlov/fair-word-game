@@ -150,6 +150,11 @@ a 504 the transaction may still be mined: every instance checks such leftovers
 every 10 seconds, so the round or guess counts once it is mined (or is dropped if it
 never will be).
 
+After a round's deadline the service reveals its solution, then every guess in
+it, during the reveal window: every instance checks for due reveals every 2
+seconds. `./cli.sh dump-game` shows them (`solutionRevealed`, and each guess's
+`revealed`).
+
 Settings (environment variables; `docker-compose.yml` has development values):
 
 | Variable | Meaning |
@@ -182,9 +187,12 @@ Found in testing and left as they are, to keep the project small.
   are accepted, and 404/405 for unknown paths and methods are plain text, not
   `{"error": ...}`. *Fix:* `http.MaxBytesReader`, `DisallowUnknownFields`, and a
   fallback handler.
+- **`REVEAL_WINDOW` must not change without a chain wipe.** The contract keeps the
+  window it was deployed with, but the service times reveals with the setting.
+  *Fix:* read `revealWindow()` from the contract at startup.
 
 ## Status
 
 Work in progress: the local stack, the contract tests, player registration,
-contract deployment, starting rounds and guessing work. Revealing, finalizing
+contract deployment, starting rounds, guessing and revealing work. Finalizing
 and medals come next.

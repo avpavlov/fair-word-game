@@ -89,7 +89,7 @@ func (s *RoundService) StartRound(ctx context.Context, gamemaster User, solution
 		ID:                id,
 		DeploymentID:      s.deploymentID,
 		Deadline:          deadline,
-		EncryptedSolution: s.keystore.Seal(append(salt[:], word...), fmt.Sprintf("round %d solution", id)),
+		EncryptedSolution: s.keystore.SealSaltedWord(salt, word, solutionLabel(id)),
 		Status:            store.RoundPending,
 	})
 	if err != nil {
@@ -111,10 +111,16 @@ func (s *RoundService) StartRound(ctx context.Context, gamemaster User, solution
 	return Round{ID: id, Deadline: deadline}, nil
 }
 
-// GetRound returns a started round of the current deployment, or ErrRoundNotFound.
+// solutionLabel is what a round's solution is sealed under in the keystore.
+func solutionLabel(roundID int64) string {
+	return fmt.Sprintf("round %d solution", roundID)
+}
+
+// GetRound returns a round of the current deployment that was started (its
+// transaction is mined), or ErrRoundNotFound.
 func (s *RoundService) GetRound(ctx context.Context, id int64) (Round, error) {
 	r, err := s.store.GetRound(ctx, s.deploymentID, id)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && r.Status != store.RoundStarted) {
+	if errors.Is(err, store.ErrNotFound) || (err == nil && r.Status == store.RoundPending) {
 		return Round{}, ErrRoundNotFound
 	}
 	if err != nil {
