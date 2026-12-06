@@ -17,9 +17,7 @@ import (
 )
 
 const (
-	// Besu checks a transaction against a block about 12 seconds ahead, so a
-	// deadline closer than that already counts as passed.
-	minSeconds = 30
+	minSeconds = 30               // long enough to play
 	maxSeconds = 7 * 24 * 60 * 60 // a week
 )
 

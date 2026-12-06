@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
 
@@ -41,11 +42,16 @@ func rejection(data []byte) error {
 	case name == "RoundNotFound":
 		return ErrRoundNotFound
 	case name == "DeadlinePassed" && len(args) > 0:
-		return &RejectedError{Reason: fmt.Sprintf("the deadline of round %d has passed", args[0])}
+		roundID, _ := args[0].(uint64)
+		return deadlinePassed(roundID)
 	case name == "":
 		return &RejectedError{Reason: "rejected by the contract"}
 	}
 	return &RejectedError{Reason: name} // an error no request expects: its name says enough for the logs
+}
+
+func deadlinePassed(roundID uint64) error {
+	return &RejectedError{Reason: fmt.Sprintf("the deadline of round %d has passed", roundID)}
 }
 
 // guessLabel is what a player's guess is sealed under in the keystore.
@@ -61,7 +67,8 @@ func (s *GuessService) CommitGuess(ctx context.Context, player User, roundID int
 		return ErrInvalidWord
 	}
 	word := strings.ToLower(guess)
-	if _, err := s.rounds.GetRound(ctx, roundID); err != nil {
+	round, err := s.rounds.GetRound(ctx, roundID)
+	if err != nil {
 		return err
 	}
 	key, err := s.users.getSigningKey(ctx, player.Username)
@@ -110,6 +117,11 @@ func (s *GuessService) CommitGuess(ctx context.Context, player User, roundID int
 		// Nothing is on chain, so the guess is forgotten and the player can try again.
 		if err := s.store.DeleteGuess(ctx, roundID, player.Username); err != nil {
 			return err
+		}
+		if revert != nil && len(revert.Data) == 0 && !time.Now().Before(round.Deadline) {
+			// Passed the estimate, against the last block before the deadline,
+			// but mined after it: the contract gives no reason then.
+			return deadlinePassed(uint64(roundID))
 		}
 		if revert != nil {
 			return rejection(revert.Data)
