@@ -163,6 +163,26 @@ Settings (environment variables; `docker-compose.yml` has development values):
 | `REVEAL_WINDOW` | length of each round's reveal window, default `60s`; fixed at deployment |
 | `TX_TIMEOUT` | how long a write may wait for the chain, mining included, default `30s` |
 
+# Known limitations
+
+Found in testing and left as they are, to keep the project small.
+
+- **One Besu node.** Nonces come from the node's count of each account's
+  transactions. Behind a load balancer, a node may not yet know a transaction sent
+  through another, so a write can be refused. *Fix:* keep nonces in Postgres and
+  rewind them when a transaction is lost, or send each account's transactions
+  through one node.
+- **Many parallel writes by one account hang.** Requests for the same account wait
+  for each other while each holds a database connection, and the one in front
+  needs one more. With more of them than the pool has connections (one per CPU,
+  at least 4), all wait until their clients give up. Mostly the gamemaster
+  starting many rounds at once. *Fix:* let fewer requests wait than the pool has
+  connections, or wait for the lock without holding a connection.
+- **Lenient requests:** no body size limit, unknown JSON fields and trailing data
+  are accepted, and 404/405 for unknown paths and methods are plain text, not
+  `{"error": ...}`. *Fix:* `http.MaxBytesReader`, `DisallowUnknownFields`, and a
+  fallback handler.
+
 ## Status
 
 Work in progress: the local stack, the contract tests, player registration,
