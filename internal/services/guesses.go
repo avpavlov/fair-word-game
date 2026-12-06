@@ -48,6 +48,11 @@ func rejection(data []byte) error {
 	return &RejectedError{Reason: name} // an error no request expects: its name says enough for the logs
 }
 
+// guessLabel is what a player's guess is sealed under in the keystore.
+func guessLabel(roundID int64, username string) string {
+	return fmt.Sprintf("round %d guess by %s", roundID, username)
+}
+
 // CommitGuess commits a player's guess in a round. The player signs the
 // transaction. It returns once the transaction is mined, or
 // ErrNotMined if that takes too long.
@@ -83,7 +88,7 @@ func (s *GuessService) CommitGuess(ctx context.Context, player User, roundID int
 	err = s.store.CreateGuess(ctx, store.Guess{
 		RoundID:        roundID,
 		Username:       player.Username,
-		EncryptedGuess: s.keystore.Seal(append(salt[:], word...), fmt.Sprintf("round %d guess by %s", roundID, player.Username)),
+		EncryptedGuess: s.keystore.SealSaltedWord(salt, word, guessLabel(roundID, player.Username)),
 		Status:         store.GuessPending,
 	})
 	if errors.Is(err, store.ErrDuplicate) {

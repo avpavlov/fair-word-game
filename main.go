@@ -79,6 +79,8 @@ func run(log *slog.Logger) error {
 	roundService := services.NewRoundService(st, keystore, userService, chain, dep.ID, dep.WordGame)
 	guessService := services.NewGuessService(st, keystore, userService, roundService, chain, dep.WordGame)
 	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile, guessService.Reconcile)
+	revealService := services.NewRevealService(st, keystore, userService, chain, dep.ID, dep.WordGame, cfg.RevealWindow)
+	go reveal(ctx, log, revealService)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -138,6 +140,21 @@ func reconcile(ctx context.Context, txTimeout time.Duration, log *slog.Logger,
 					log.Warn("reconcile", "err", err)
 				}
 			}
+		}
+	}
+}
+
+// reveal runs a reveal pass every 2 seconds (a block) until ctx ends. The wait
+// starts after a pass ends, so passes never overlap.
+func reveal(ctx context.Context, log *slog.Logger, revealService *services.RevealService) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(2 * time.Second):
+		}
+		if err := revealService.Reveal(ctx, log); err != nil {
+			log.Warn("reveal", "err", err)
 		}
 	}
 }

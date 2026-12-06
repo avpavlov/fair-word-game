@@ -48,3 +48,17 @@ func TestSealKeyOpenKey(t *testing.T) {
 		t.Fatal("tampered data must not decrypt")
 	}
 }
+
+func TestSealSaltedWordOpenSaltedWord(t *testing.T) {
+	ks := testKeystore(t, 7)
+	salt := [32]byte(bytes.Repeat([]byte{1}, 32))
+	sealed := ks.SealSaltedWord(salt, "crane", "round 12 solution")
+
+	gotSalt, gotWord, err := ks.OpenSaltedWord(sealed, "round 12 solution")
+	if err != nil || gotSalt != salt || gotWord != "crane" {
+		t.Fatalf("got %x %q %v, want %x crane", gotSalt, gotWord, err, salt)
+	}
+	if _, _, err := ks.OpenSaltedWord(sealed, "round 13 solution"); err == nil {
+		t.Fatal("must not open under another label")
+	}
+}

@@ -38,12 +38,12 @@ func New(masterKey []byte) (*Keystore, error) {
 	return &Keystore{aead: aead}, nil
 }
 
-// Seal encrypts plaintext. The result is nonce || ciphertext.
+// seal encrypts plaintext. The result is nonce || ciphertext.
 //
 // label is authenticated but not encrypted: open must be given the same label.
 // We pass what the secret belongs to, so a ciphertext copied onto another
 // database row fails to decrypt instead of silently working.
-func (k *Keystore) Seal(plaintext []byte, label string) []byte {
+func (k *Keystore) seal(plaintext []byte, label string) []byte {
 	nonce := make([]byte, k.aead.NonceSize())
 	if _, err := rand.Read(nonce); err != nil {
 		panic(err) // crypto/rand never fails on supported platforms
@@ -63,10 +63,10 @@ func NewAccount() (*ecdsa.PrivateKey, ethcommon.Address, error) {
 
 // SealKey encrypts a private key, bound to its address.
 func (k *Keystore) SealKey(key *ecdsa.PrivateKey) []byte {
-	return k.Seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
+	return k.seal(crypto.FromECDSA(key), crypto.PubkeyToAddress(key.PublicKey).Hex())
 }
 
-// open decrypts what Seal produced.
+// open decrypts what seal produced.
 func (k *Keystore) open(sealed []byte, label string) ([]byte, error) {
 	n := k.aead.NonceSize()
 	if len(sealed) < n {
@@ -86,4 +86,24 @@ func (k *Keystore) OpenKey(sealed []byte, address ethcommon.Address) (*ecdsa.Pri
 		return nil, err
 	}
 	return crypto.ToECDSA(raw)
+}
+
+// SealSaltedWord encrypts a word together with its salt: the random bytes hashed
+// with a word, so its hash can't be found by hashing every word. label says what
+// they belong to, as for seal.
+func (k *Keystore) SealSaltedWord(salt [32]byte, word string, label string) []byte {
+	return k.seal(append(salt[:], word...), label)
+}
+
+// OpenSaltedWord decrypts what SealSaltedWord produced, under the same label.
+func (k *Keystore) OpenSaltedWord(sealed []byte, label string) (salt [32]byte, word string, err error) {
+	plaintext, err := k.open(sealed, label)
+	if err != nil {
+		return salt, "", err
+	}
+	if len(plaintext) < len(salt) {
+		return salt, "", errors.New("sealed data too short")
+	}
+	copy(salt[:], plaintext)
+	return salt, string(plaintext[len(salt):]), nil
 }

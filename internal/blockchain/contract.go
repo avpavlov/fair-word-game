@@ -68,6 +68,16 @@ func CommitGuessData(roundID uint64, guessCommit [32]byte) ([]byte, error) {
 	return wordGameABI.Pack("commitGuess", roundID, guessCommit)
 }
 
+// SolutionRevealData is the data of a transaction calling WordGame.revealSolution.
+func SolutionRevealData(roundID uint64, word string, salt [32]byte) ([]byte, error) {
+	return wordGameABI.Pack("revealSolution", roundID, word, salt)
+}
+
+// GuessRevealData is the data of a transaction calling WordGame.revealGuess.
+func GuessRevealData(roundID uint64, word string, salt [32]byte) ([]byte, error) {
+	return wordGameABI.Pack("revealGuess", roundID, word, salt)
+}
+
 // DecodeError reads the error WordGame rejected a transaction with. data is a
 // 4-byte selector naming the error, then its encoded arguments. It returns the
 // error's name, e.g. "DeadlinePassed", and its arguments; the name is "" if data
