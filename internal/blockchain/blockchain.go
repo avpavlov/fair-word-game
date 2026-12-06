@@ -76,8 +76,10 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 	from := crypto.PubkeyToAddress(key.PublicKey)
 
 	// Simulate first: this gives the gas needed, or an error if the contract
-	// would reject the transaction, without sending anything.
-	gas, err := b.eth.EstimateGas(ctx, ethereum.CallMsg{From: from, To: to, Data: data})
+	// would reject the transaction, without sending anything. Against the latest
+	// block (nil): by default Besu simulates a pending block timed 12-15 seconds
+	// ahead, which turns transactions down that long before a deadline passes.
+	gas, err := b.eth.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: from, To: to, Data: data}, nil)
 	var dataErr rpc.DataError
 	if errors.As(err, &dataErr) {
 		// "Execution reverted": the node returns the contract's error as hex.
