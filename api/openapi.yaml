@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Fair Word Game API
-  version: 0.4.0
+  version: 1.0.0
   description: |
     A word-guessing game that (almost) nobody can rig. See the README for the rules.
 
@@ -11,6 +11,9 @@ info:
 
     Writes are synchronous: the answer comes once the transaction is mined.
 
+servers:
+  - url: http://localhost:8080
+    description: the local stack (make up)
 paths:
   /users:
     post:
@@ -217,8 +220,6 @@ paths:
       responses:
         "204":
           description: Burned
-        "400":
-          $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
