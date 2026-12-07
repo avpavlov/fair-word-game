@@ -87,7 +87,7 @@ The API hides the blockchain: users never handle keys or transactions.
   transaction is mined, with the real outcome: success, or the contract's reason for
   rejecting it (e.g. the round's deadline has passed).
 - **The service runs the rest of the round by itself:** it reveals the solution and
-  the correct guesses in the reveal window, and finalizes when the window ends.
+  every guess in the reveal window, and finalizes when the window ends.
 - **Deployment is automatic,** including redeploying if the chain is wiped.
 - **Later extensions:** round results, a scoreboard, medal metadata.
 
@@ -188,7 +188,8 @@ never will be).
 After a round's deadline the service reveals its solution, then every guess in
 it, during the reveal window: every instance checks for due reveals every 2
 seconds. `./cli.sh dump-game` shows them (`solutionRevealed`, and each guess's
-`revealed`).
+`revealed`). Wrong guesses are revealed too: the contract, not the service, judges
+each guess, so anyone can check the scoring on chain.
 
 When the reveal window ends (`REVEAL_WINDOW` after the deadline), the service
 finalizes the round: the first three correct guesses get their medals, and
