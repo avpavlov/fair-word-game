@@ -16,6 +16,7 @@ import (
 type Deployment struct {
 	ID       int64
 	WordGame ethcommon.Address
+	Medals   ethcommon.Address // deployed by WordGame's constructor
 }
 
 // DeploymentService makes sure the contracts are deployed: once, by one
@@ -64,7 +65,8 @@ func (s *DeploymentService) GetOrCreateDeployment(ctx context.Context, key *ecds
 		case err != nil:
 			return err
 		default:
-			dep = Deployment{ID: latest.ID, WordGame: ethcommon.HexToAddress(latest.Address)}
+			dep = Deployment{ID: latest.ID, WordGame: ethcommon.HexToAddress(latest.Address),
+				Medals: ethcommon.HexToAddress(latest.Medals)}
 			deployed, err := s.blockchain.HasContract(ctx, dep.WordGame)
 			if err != nil {
 				return err
@@ -84,7 +86,10 @@ func (s *DeploymentService) GetOrCreateDeployment(ctx context.Context, key *ecds
 			return fmt.Errorf("deploying WordGame: %w", err)
 		}
 		dep.WordGame = receipt.ContractAddress
-		dep.ID, err = s.store.CreateDeployment(ctx, dep.WordGame.Hex())
+		if dep.Medals, err = s.blockchain.GetMedalsAddress(ctx, dep.WordGame); err != nil {
+			return fmt.Errorf("reading the Medals address: %w", err)
+		}
+		dep.ID, err = s.store.CreateDeployment(ctx, dep.WordGame.Hex(), dep.Medals.Hex())
 		return err
 	})
 	return dep, err

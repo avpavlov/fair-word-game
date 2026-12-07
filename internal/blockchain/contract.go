@@ -13,16 +13,19 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-// The compiled WordGame contract: its ABI (the list of functions, events and
-// errors, used to encode calls) and its bytecode (the code that is deployed).
-// Both files come from `make contracts`.
+// The compiled contracts: their ABIs (the list of functions, events and errors,
+// used to encode calls) and WordGame's bytecode (the code that is deployed;
+// WordGame deploys Medals itself). The files come from `make contracts`.
 var (
 	//go:embed WordGame.abi.json
 	wordGameABIJSON string
 	//go:embed WordGame.bin
 	wordGameBin string
+	//go:embed Medals.abi.json
+	medalsABIJSON string
 
 	wordGameABI = mustParseABI(wordGameABIJSON)
+	medalsABI   = mustParseABI(medalsABIJSON)
 )
 
 // DeploymentBytecode is what the transaction that deploys WordGame carries: the
@@ -86,6 +89,17 @@ func RoundFinalizationData(roundID uint64) ([]byte, error) {
 	return wordGameABI.Pack("finalize", roundID)
 }
 
+// MedalTransferData is the data of a transaction calling Medals.transferFrom:
+// the medal tokenID goes from its holder from to to.
+func MedalTransferData(from, to ethcommon.Address, tokenID uint64) ([]byte, error) {
+	return medalsABI.Pack("transferFrom", from, to, new(big.Int).SetUint64(tokenID))
+}
+
+// MedalBurnData is the data of a transaction calling Medals.burn.
+func MedalBurnData(tokenID uint64) ([]byte, error) {
+	return medalsABI.Pack("burn", new(big.Int).SetUint64(tokenID))
+}
+
 // MedalAwarded is a WordGame.MedalAwarded event: a medal minted when a round
 // was finalized.
 type MedalAwarded struct {
@@ -124,23 +138,26 @@ func decodeMedalAwarded(log types.Log) (MedalAwarded, error) {
 	}, nil
 }
 
-// DecodeError reads the error WordGame rejected a transaction with. data is a
-// 4-byte selector naming the error, then its encoded arguments. It returns the
-// error's name, e.g. "DeadlinePassed", and its arguments; the name is "" if data
-// is not one of WordGame's errors, and args is nil if they can't be decoded.
+// DecodeError reads the error WordGame or Medals rejected a transaction or call
+// with. data is a 4-byte selector naming the error, then its encoded arguments.
+// It returns the error's name, e.g. "DeadlinePassed", and its arguments; the
+// name is "" if data is not one of the contracts' errors, and args is nil if
+// they can't be decoded.
 func DecodeError(data []byte) (name string, args []any) {
 	if len(data) < 4 {
 		return "", nil
 	}
-	for _, e := range wordGameABI.Errors {
-		if !bytes.Equal(e.ID[:4], data[:4]) {
-			continue
+	for _, contract := range []abi.ABI{wordGameABI, medalsABI} {
+		for _, e := range contract.Errors {
+			if !bytes.Equal(e.ID[:4], data[:4]) {
+				continue
+			}
+			unpacked, err := e.Unpack(data)
+			if values, ok := unpacked.([]any); err == nil && ok {
+				return e.Name, values
+			}
+			return e.Name, nil
 		}
-		unpacked, err := e.Unpack(data)
-		if values, ok := unpacked.([]any); err == nil && ok {
-			return e.Name, values
-		}
-		return e.Name, nil
 	}
 	return "", nil
 }

@@ -8,5 +8,6 @@ bin/
 # Compiled contract, embedded by the Go service (make contracts)
 internal/blockchain/WordGame.abi.json
 internal/blockchain/WordGame.bin
+internal/blockchain/Medals.abi.json
 # API keys saved by cli.sh add-user
 .keys/

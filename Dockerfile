@@ -10,7 +10,7 @@ COPY lib ./lib
 RUN --mount=type=cache,target=/root/.svm \
     forge build && \
     forge inspect WordGame abi --json > /WordGame.abi.json && \
-    forge inspect WordGame bytecode > /WordGame.bin
+    forge inspect WordGame bytecode > /WordGame.bin &&     forge inspect Medals abi --json > /Medals.abi.json
 
 # Build stage: compile a static Go binary, with the contract embedded.
 FROM golang:1.27 AS build
@@ -19,7 +19,7 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY *.go ./
 COPY internal ./internal
-COPY --from=contracts /WordGame.abi.json /WordGame.bin ./internal/blockchain/
+COPY --from=contracts /WordGame.abi.json /WordGame.bin /Medals.abi.json ./internal/blockchain/
 # The caches survive between builds, so only changed packages are recompiled.
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -o /fair-word-game .

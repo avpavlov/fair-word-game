@@ -8,6 +8,8 @@
 #   ./cli.sh round 1                 # one round
 #   ./cli.sh guess alice 1 SLATE     # as player alice (key from .keys/alice): guess in round 1
 #   ./cli.sh medals alice            # as player alice: the medals alice holds
+#   ./cli.sh transfer alice 11 bob   # as player alice: give medal 11 to bob
+#   ./cli.sh burn alice 11           # as player alice: burn medal 11
 #   ./cli.sh dump-game               # what the chain holds for the deployed game, as JSON
 #   ./cli.sh clocks                  # Besu's clock and this machine's, to spot a drifting VM clock
 #
@@ -23,7 +25,7 @@ API_URL=${API_URL:-http://localhost:8080}
 GAMEMASTER_API_KEY=${GAMEMASTER_API_KEY:-dev-gamemaster-key-0123456789abcdef}
 
 usage() {
-	sed -n '4,12s/^#   //p' "$0"
+	sed -n '4,14s/^#   //p' "$0"
 	exit 1
 }
 
@@ -155,6 +157,16 @@ medals)
 	[ $# -eq 2 ] || usage
 	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
 	call GET /medals "" "$(cat ".keys/$2")"
+	;;
+transfer)
+	[ $# -eq 4 ] || usage
+	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
+	call POST "/medals/$3/transfer" "{\"to\":\"$4\"}" "$(cat ".keys/$2")"
+	;;
+burn)
+	[ $# -eq 3 ] || usage
+	[ -f ".keys/$2" ] || { echo "no saved API key for $2: register with ./cli.sh add-user $2" >&2; exit 1; }
+	call POST "/medals/$3/burn" "" "$(cat ".keys/$2")"
 	;;
 clocks)
 	# Both in UTC, so they compare whatever the time zones. Besu's is read

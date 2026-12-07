@@ -38,6 +38,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /rounds/{roundId}", s.getRound)
 	mux.HandleFunc("POST /rounds/{roundId}/guesses", s.authenticate(services.RolePlayer, s.commitGuess))
 	mux.HandleFunc("GET /medals", s.authenticate(services.RolePlayer, s.listMedals))
+	mux.HandleFunc("POST /medals/{tokenId}/transfer", s.authenticate(services.RolePlayer, s.transferMedal))
+	mux.HandleFunc("POST /medals/{tokenId}/burn", s.authenticate(services.RolePlayer, s.burnMedal))
 	return mux
 }
 

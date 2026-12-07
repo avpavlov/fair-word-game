@@ -19,6 +19,12 @@ var (
 	ErrRoundNotFound  = errors.New("round not found")
 	ErrAlreadyGuessed = errors.New("you have already guessed in this round")
 
+	ErrMedalNotFound  = errors.New("medal not found")
+	ErrNotHolder      = errors.New("you don't hold this medal")
+	ErrPlayerNotFound = errors.New("player not found")
+	ErrAlreadyHolder  = errors.New("you already hold this medal")
+	ErrMedalBusy      = errors.New("a transfer or burn of this medal is in progress")
+
 	// ErrNotMined means the transaction was sent but not mined in time.
 	ErrNotMined = errors.New("the transaction was not mined in time; it may still be mined later")
 )

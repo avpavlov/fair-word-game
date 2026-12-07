@@ -74,14 +74,14 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex())
+	log.Info("contracts deployed", "deployment", dep.ID, "wordGame", dep.WordGame.Hex(), "medals", dep.Medals.Hex())
 
 	roundService := services.NewRoundService(st, keystore, userService, chain, serviceKey, dep.ID, dep.WordGame, cfg.RevealWindow)
 	guessService := services.NewGuessService(st, keystore, userService, roundService, chain, dep.WordGame)
-	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile, guessService.Reconcile)
+	medalService := services.NewMedalService(st, userService, chain, dep.ID, dep.Medals)
+	go reconcile(ctx, cfg.TxTimeout, log, roundService.Reconcile, guessService.Reconcile, medalService.Reconcile)
 	revealService := services.NewRevealService(st, keystore, userService, chain, dep.ID, dep.WordGame, cfg.RevealWindow)
 	go revealAndFinalize(ctx, log, revealService, roundService)
-	medalService := services.NewMedalService(st, dep.ID)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
