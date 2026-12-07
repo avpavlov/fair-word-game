@@ -95,6 +95,35 @@ func TestRoundFinalizationData(t *testing.T) {
 	}
 }
 
+// Computed with Foundry:
+//
+//	cast calldata "transferFrom(address,address,uint256)" 0x1111...11 0x2222...22 122
+//	cast calldata "burn(uint256)" 122
+func TestMedalTransferDataAndMedalBurnData(t *testing.T) {
+	from := ethcommon.HexToAddress("0x1111111111111111111111111111111111111111")
+	to := ethcommon.HexToAddress("0x2222222222222222222222222222222222222222")
+	transfer, err := MedalTransferData(from, to, 122)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ethcommon.FromHex("0x23b872dd" +
+		"0000000000000000000000001111111111111111111111111111111111111111" +
+		"0000000000000000000000002222222222222222222222222222222222222222" +
+		"000000000000000000000000000000000000000000000000000000000000007a")
+	if !bytes.Equal(transfer, want) {
+		t.Fatalf("transfer: got %x, want %x", transfer, want)
+	}
+
+	burn, err := MedalBurnData(122)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = ethcommon.FromHex("0x42966c68000000000000000000000000000000000000000000000000000000000000007a")
+	if !bytes.Equal(burn, want) {
+		t.Fatalf("burn: got %x, want %x", burn, want)
+	}
+}
+
 // A MedalAwarded log for round 12, rank 2 (silver), player 0x1111...11 and token
 // 122. The event id was computed with Foundry:
 //

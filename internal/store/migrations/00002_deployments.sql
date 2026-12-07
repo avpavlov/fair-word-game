@@ -12,6 +12,7 @@ CREATE TABLE service_account (
 CREATE TABLE deployments (
     id          bigserial PRIMARY KEY,
     address     text NOT NULL, -- the WordGame contract
+    medals      text NOT NULL, -- the Medals contract, which WordGame deploys
     deployed_at timestamptz NOT NULL DEFAULT now()
 );
 

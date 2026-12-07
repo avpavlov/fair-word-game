@@ -17,12 +17,14 @@ test: contracts
 	go test ./...
 	$(FORGE) test
 
-# Compiles the contracts and copies what the service needs (ABI and bytecode)
-# next to the Go code that embeds them. The Docker build does the same itself.
+# Compiles the contracts and copies what the service needs (ABIs and WordGame's
+# bytecode) next to the Go code that embeds them. The Docker build does the same
+# itself.
 contracts:
 	$(FORGE) build
 	$(FORGE) inspect WordGame abi --json > internal/blockchain/WordGame.abi.json
 	$(FORGE) inspect WordGame bytecode > internal/blockchain/WordGame.bin
+	$(FORGE) inspect Medals abi --json > internal/blockchain/Medals.abi.json
 
 up:
 	docker compose up -d --build --wait

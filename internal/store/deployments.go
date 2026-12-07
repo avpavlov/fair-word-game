@@ -32,13 +32,15 @@ func (s *Store) GetOrCreateServiceAccount(ctx context.Context, candidate Service
 type Deployment struct {
 	ID      int64
 	Address string // the WordGame contract
+	Medals  string // the Medals contract
 }
 
 // GetLatestDeployment returns the current deployment, or ErrNotFound if the
 // contracts were never deployed.
 func (s *Store) GetLatestDeployment(ctx context.Context) (Deployment, error) {
 	var d Deployment
-	err := s.pool.QueryRow(ctx, `SELECT id, address FROM deployments ORDER BY id DESC LIMIT 1`).Scan(&d.ID, &d.Address)
+	err := s.pool.QueryRow(ctx, `SELECT id, address, medals FROM deployments ORDER BY id DESC LIMIT 1`).
+		Scan(&d.ID, &d.Address, &d.Medals)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Deployment{}, ErrNotFound
 	}
@@ -46,9 +48,10 @@ func (s *Store) GetLatestDeployment(ctx context.Context) (Deployment, error) {
 }
 
 // CreateDeployment records a new deployment and returns its id.
-func (s *Store) CreateDeployment(ctx context.Context, address string) (int64, error) {
+func (s *Store) CreateDeployment(ctx context.Context, address, medals string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO deployments (address) VALUES ($1) RETURNING id`, address).Scan(&id)
+	err := s.pool.QueryRow(ctx, `INSERT INTO deployments (address, medals) VALUES ($1, $2) RETURNING id`,
+		address, medals).Scan(&id)
 	return id, err
 }
 

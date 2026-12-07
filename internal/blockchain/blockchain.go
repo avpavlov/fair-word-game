@@ -80,15 +80,8 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 	// block (nil): by default Besu simulates a pending block timed 12-15 seconds
 	// ahead, which turns transactions down that long before a deadline passes.
 	gas, err := b.eth.EstimateGasAtBlock(ctx, ethereum.CallMsg{From: from, To: to, Data: data}, nil)
-	var dataErr rpc.DataError
-	if errors.As(err, &dataErr) {
-		// "Execution reverted": the node returns the contract's error as hex.
-		if hexData, ok := dataErr.ErrorData().(string); ok {
-			return nil, &RevertError{Data: ethcommon.FromHex(hexData)}
-		}
-	}
 	if err != nil {
-		return nil, err
+		return nil, revertError(err)
 	}
 	gas += gas / 5 // 20% headroom: state can change between the estimate and mining
 
@@ -106,6 +99,29 @@ func (b *Blockchain) Send(ctx context.Context, key *ecdsa.PrivateKey, to *ethcom
 		return nil, &RevertError{}
 	}
 	return receipt, nil
+}
+
+// revertError turns the node's "execution reverted" answer, which carries the
+// contract's error as hex, into a *RevertError. Other errors are returned as
+// they are.
+func revertError(err error) error {
+	var dataErr rpc.DataError
+	if errors.As(err, &dataErr) {
+		if hexData, ok := dataErr.ErrorData().(string); ok {
+			return &RevertError{Data: ethcommon.FromHex(hexData)}
+		}
+	}
+	return err
+}
+
+// call runs a contract function that only reads (eth_call): no transaction, no
+// signature. It returns the function's encoded result.
+func (b *Blockchain) call(ctx context.Context, to ethcommon.Address, data []byte) ([]byte, error) {
+	out, err := b.eth.CallContract(ctx, ethereum.CallMsg{To: &to, Data: data}, nil)
+	if err != nil {
+		return nil, revertError(err)
+	}
+	return out, nil
 }
 
 // signAndSend picks the nonce and sends the transaction.
@@ -253,4 +269,51 @@ func (b *Blockchain) GetAwardedMedals(ctx context.Context, wordGame ethcommon.Ad
 		}
 	}
 	return medals, nil
+}
+
+// GetMedalsAddress returns the address of the Medals contract that WordGame
+// deployed in its constructor.
+func (b *Blockchain) GetMedalsAddress(ctx context.Context, wordGame ethcommon.Address) (ethcommon.Address, error) {
+	data, err := wordGameABI.Pack("medals")
+	if err != nil {
+		return ethcommon.Address{}, err
+	}
+	out, err := b.call(ctx, wordGame, data)
+	if err != nil {
+		return ethcommon.Address{}, err
+	}
+	values, err := wordGameABI.Unpack("medals", out)
+	if err != nil {
+		return ethcommon.Address{}, err
+	}
+	address, ok := values[0].(ethcommon.Address)
+	if !ok {
+		return ethcommon.Address{}, errors.New("medals(): not an address")
+	}
+	return address, nil
+}
+
+// GetMedalHolder returns who holds the medal tokenID now (ERC-721 ownerOf), or
+// exists = false if there is no such token: never minted, or burned.
+func (b *Blockchain) GetMedalHolder(ctx context.Context, medals ethcommon.Address, tokenID uint64) (holder ethcommon.Address, exists bool, err error) {
+	data, err := medalsABI.Pack("ownerOf", new(big.Int).SetUint64(tokenID))
+	if err != nil {
+		return ethcommon.Address{}, false, err
+	}
+	out, err := b.call(ctx, medals, data)
+	if RejectedBy(err) == "ERC721NonexistentToken" {
+		return ethcommon.Address{}, false, nil
+	}
+	if err != nil {
+		return ethcommon.Address{}, false, err
+	}
+	values, err := medalsABI.Unpack("ownerOf", out)
+	if err != nil {
+		return ethcommon.Address{}, false, err
+	}
+	holder, ok := values[0].(ethcommon.Address)
+	if !ok {
+		return ethcommon.Address{}, false, errors.New("ownerOf: not an address")
+	}
+	return holder, true, nil
 }

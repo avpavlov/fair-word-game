@@ -196,6 +196,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: A transfer or burn of this medal is in progress, or the contract rejected it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "504":
           $ref: "#/components/responses/NotMined"
 
@@ -223,6 +229,12 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           $ref: "#/components/responses/Error"
+        "409":
+          description: A transfer or burn of this medal is in progress, or the contract rejected it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         "504":
           $ref: "#/components/responses/NotMined"
 

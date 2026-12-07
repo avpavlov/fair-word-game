@@ -142,6 +142,8 @@ make wipe-all    # stop and delete the chain and the database
 ./cli.sh round 1                 # one round
 ./cli.sh guess alice 1 SLATE     # as player alice: guess in round 1; only its hash goes on chain
 ./cli.sh medals alice            # as player alice: the medals alice holds
+./cli.sh transfer alice 11 bob   # as player alice: give medal 11 to bob
+./cli.sh burn alice 11           # as player alice: burn medal 11
 ./cli.sh dump-game               # what the chain holds for the deployed game, read with Foundry's cast
 ./cli.sh clocks                  # Besu's clock and this machine's; they should match to the second
 ```
@@ -171,6 +173,10 @@ no instance could send it during the whole window: none was running, Besu or
 Postgres was down, or the solution could not be decrypted (`MASTER_KEY`
 changed). After the window the contract refuses reveals, so the round can only
 be voided: a gamemaster can't reveal late, at a moment that suits them.
+
+A player can give a medal they hold to another player (`./cli.sh transfer alice
+11 bob`) or burn it (`./cli.sh burn alice 11`). Who won it stays recorded on
+chain either way.
 
 Settings (environment variables; `docker-compose.yml` has development values):
 
@@ -225,5 +231,5 @@ Found in testing and left as they are, to keep the project small.
 ## Status
 
 Work in progress: the local stack, the contract tests, player registration,
-contract deployment, starting rounds, guessing, revealing, finalizing and
-medals work. Transferring and burning medals come next.
+contract deployment, starting rounds, guessing, revealing, finalizing, and
+listing, transferring and burning medals work.
