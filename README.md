@@ -116,11 +116,39 @@ transaction itself, sending it with `eth_sendRawTransaction`.
 A user's API key and their Ethereum private key are different things: the API key
 only tells the service who is calling; the private key never leaves the service.
 
+The service generates every key itself (a random key per account; the
+prefunded development accounts aren't used) and stores it in Postgres, encrypted
+with AES-256-GCM under `MASTER_KEY`. A key is decrypted in memory only to sign.
+The trade-offs: it is simple and keeps instances stateless, but whoever has both
+the database and `MASTER_KEY` can sign for every user, the master key sits in an
+environment variable, and keys can't be rotated. In production the keys would
+live in a key management service or a signing service.
+
+## Several instances
+
+The service keeps nothing on local disk: users, keys, rounds, guesses and medals
+are in Postgres, so several instances can run behind a load balancer, sharing the
+database and the Besu node.
+
+- **Deploying:** a Postgres advisory lock lets one instance deploy the contracts;
+  the others then use its deployment.
+- **Sending:** each account's transactions are sent one at a time, under a Postgres
+  advisory lock, with the nonce from the node's count of the account's
+  transactions.
+- **Background work** (revealing, finalizing, settling the leftovers of requests
+  that timed out) runs on every instance without a lock: the contract rejects a
+  step done twice, which counts as done, and two instances settling the same row
+  write the same result.
+
+What this costs (duplicate transactions, a single Besu node) is under Known
+limitations.
+
 
 ## Running it
 
-You need Go and Docker. Foundry runs from its Docker image, so it doesn't need
-installing. Clone with `git clone --recurse-submodules` (OpenZeppelin and forge-std
+You need Go and Docker. The service needs Postgres and a Besu node;
+`docker-compose.yml` runs both, next to the service. Foundry runs from its Docker
+image, so it doesn't need installing. Clone with `git clone --recurse-submodules` (OpenZeppelin and forge-std
 are submodules). The service embeds the compiled contracts, so use `make` rather
 than a plain `go build`: it compiles the contracts first (`make contracts`).
 
