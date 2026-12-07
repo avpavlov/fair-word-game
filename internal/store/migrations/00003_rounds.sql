@@ -7,7 +7,7 @@ CREATE TABLE rounds (
     deployment_id      bigint NOT NULL REFERENCES deployments (id),
     deadline           timestamptz NOT NULL,
     encrypted_solution bytea NOT NULL, -- salt and word, encrypted by the keystore
-    status             text NOT NULL CHECK (status IN ('pending', 'started')),
+    status             text NOT NULL CHECK (status IN ('pending', 'started', 'revealed', 'finalized')),
     tx_hash            text,           -- the startRound transaction, once mined
     created_at         timestamptz NOT NULL DEFAULT now()
 );
